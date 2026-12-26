@@ -1,0 +1,79 @@
+{% extends "registre/base.html" %}
+{% block titre %}Tournée n° {{ tournee.pk }}{% endblock %}
+{% block classe %}tablette{% endblock %}
+{% block contenu %}
+<div class="tete-saisie" data-actualiser>
+  <div>
+    <h1>Tournée n° {{ tournee.pk }}</h1>
+    <p>{{ tournee.date_tournee|date:"l j F"|capfirst }}, commencée à {{ tournee.heure_debut|time:"H:i" }}{% if tournee.heure_fin %}, terminée à {{ tournee.heure_fin|time:"H:i" }}{% endif %}</p>
+  </div>
+  <p class="compteur"><strong>{{ faits }}</strong> services faits sur {{ total }}</p>
+</div>
+<nav class="equipes" aria-label="Étapes de la tournée">
+  <a href="#evacuation"><strong>1. Évacuation</strong><span>{{ faits }} / {{ total }} services</span></a>
+  <a href="#chargement"><strong>2. Chargement</strong><span>{{ chargements|length }} enregistré{{ chargements|length|pluralize }}</span></a>
+  <a href="#transport"><strong>3. Transport</strong><span>{{ transports|length }} enregistré{{ transports|length|pluralize }}</span></a>
+</nav>
+<div class="jauge" aria-hidden="true"><i style="width:{{ pourcent }}%"></i></div>
+
+<section class="etape" id="evacuation">
+  <h2>1. Évacuation des services</h2>
+  <p>Touchez un service quand ses sacs sont sortis.</p>
+{% for etage in etages %}
+  <h3>{{ etage.nom }}</h3>
+  <div class="tuiles">
+{% for s in etage.services %}
+{% if s.lignes %}
+{% with l=s.lignes|last %}
+    <a class="tuile faite" href="{% url 'fiche' 'evacuation' l.pk %}">
+      <strong>{{ s.nom|default:"Service sans nom" }}</strong>
+      <span>{{ l.nb_sacs|default:"?" }} sac{{ l.nb_sacs|pluralize }}{% if l.signature_agent %} · {{ l.signature_agent }}{% endif %}{% if s.lignes|length > 1 %} · {{ s.lignes|length }} passages{% endif %}</span>
+    </a>
+{% endwith %}
+{% else %}
+    <a class="tuile" href="{% url 'nouvelle_fiche' tournee.pk 'evacuation' %}?service={{ s.nom|urlencode:'' }}">
+      <strong>{{ s.nom }}</strong>
+      <span>À faire</span>
+    </a>
+{% endif %}
+{% endfor %}
+  </div>
+{% endfor %}
+  <p class="autre-zone"><a class="btn secondaire" href="{% url 'nouvelle_fiche' tournee.pk 'evacuation' %}">Ajouter un autre service</a></p>
+</section>
+
+<section class="etape" id="chargement">
+  <h2>2. Chargement dans le véhicule</h2>
+  <div class="tuiles">
+{% for c in chargements %}
+    <a class="tuile faite" href="{% url 'fiche' 'chargement' c.pk %}">
+      <strong>{{ c.nb_bacs|default:"?" }} bac{{ c.nb_bacs|pluralize }}</strong>
+      <span>{{ c.nom_agent }}{% if c.date_heure %} · {{ c.date_heure|date:"H:i" }}{% endif %}</span>
+    </a>
+{% endfor %}
+    <a class="tuile" href="{% url 'nouvelle_fiche' tournee.pk 'chargement' %}"><strong>Ajouter un chargement</strong><span>À remplir par l’agent de chargement</span></a>
+  </div>
+</section>
+
+<section class="etape" id="transport">
+  <h2>3. Transport vers {{ destination }}</h2>
+  <div class="tuiles">
+{% for t in transports %}
+    <a class="tuile {% if t.date_arrivee %}faite{% else %}en-route{% endif %}" href="{% url 'fiche' 'transport' t.pk %}">
+      <strong>{{ t.nom_chauffeur|default:"Chauffeur non indiqué" }}</strong>
+      <span>{% if t.date_arrivee %}Arrivé à {{ t.date_arrivee|date:"H:i" }}{% else %}En route depuis {{ t.date_depart|date:"H:i" }}. Touchez pour noter l’arrivée.{% endif %}</span>
+    </a>
+{% endfor %}
+    <a class="tuile" href="{% url 'nouvelle_fiche' tournee.pk 'transport' %}"><strong>Ajouter un transport</strong><span>À remplir par le chauffeur</span></a>
+  </div>
+</section>
+
+{% if tournee.heure_fin %}
+<p class="fin-tournee"><a class="btn secondaire" href="{% url 'saisie' %}">Retour à la tournée en cours</a></p>
+{% else %}
+<div class="fin-tournee">
+  <button type="button" class="secondaire" data-supprimer="{% url 'terminer' tournee.pk %}" data-action="Terminer" data-question="Terminer la tournée n° {{ tournee.pk }} ? Vous pourrez encore la compléter aujourd’hui et demain.">Terminer la tournée</button>
+</div>
+{% endif %}
+{% include "registre/confirmation.html" %}
+{% endblock %}

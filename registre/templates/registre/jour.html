@@ -1,0 +1,40 @@
+{% extends "registre/base.html" %}
+{% block titre %}Suivi du {{ jour|date:"j F Y" }}{% endblock %}
+{% block classe %}bureau{% endblock %}
+{% block contenu %}
+<div class="tete-jour"{% if jour == aujourdhui %} data-actualiser{% endif %}>
+  <div>
+    <h1>{{ jour|date:"l j F Y"|capfirst }}</h1>
+    <p>Hôpital Al Shifa, déchets envoyés vers {{ destination }}</p>
+  </div>
+  <div class="outils no-print">
+{% if veille %}    <a class="btn secondaire" href="{% url 'jour' veille|date:'Y-m-d' %}">← Veille</a>{% endif %}
+{% if lendemain %}    <a class="btn secondaire" href="{% url 'jour' lendemain|date:'Y-m-d' %}">Lendemain →</a>{% endif %}
+    <form action="{% url 'aller_au_jour' %}">
+      <input type="date" name="date" aria-label="Aller à une date" value="{{ jour|date:'Y-m-d' }}" max="{{ aujourdhui|date:'Y-m-d' }}" required>
+      <button type="submit" class="secondaire">Afficher</button>
+    </form>
+    <button type="button" class="secondaire" data-imprimer>Imprimer</button>
+  </div>
+</div>
+
+<div class="avancement quatre">
+  <div><h2>Tournées</h2><p><strong>{{ bilan.tournees }}</strong>{% if bilan.en_cours %} dont {{ bilan.en_cours }} en cours{% endif %}</p></div>
+  <div><h2>Sacs évacués</h2><p><strong>{{ bilan.sacs }}</strong></p></div>
+  <div><h2>Bacs chargés</h2><p><strong>{{ bilan.bacs }}</strong></p></div>
+  <div><h2>Transports</h2><p><strong>{{ bilan.transports }}</strong>{% if bilan.en_route %} dont {{ bilan.en_route }} en route{% endif %}</p></div>
+</div>
+
+{% for t in tournees %}
+<article class="tournee">
+  <div class="tete-tournee">
+    <h2>Tournée n° {{ t.pk }} <small>{{ t.heure_debut|time:"H:i" }}{% if t.heure_fin %} – {{ t.heure_fin|time:"H:i" }}{% else %}, en cours{% endif %}</small></h2>
+    <a class="btn secondaire no-print" href="{% url 'tournee' t.pk %}">Modifier la tournée</a>
+  </div>
+  <p>Évacuation : {{ t.agent1|default:"non indiqué" }} · Chargement : {{ t.agent2|default:"non indiqué" }} · Responsable du suivi : {{ t.responsable|default:"non indiqué" }}</p>
+{% include "registre/tableaux.html" %}
+</article>
+{% empty %}
+<p class="vide">Aucune tournée ce jour-là.</p>
+{% endfor %}
+{% endblock %}

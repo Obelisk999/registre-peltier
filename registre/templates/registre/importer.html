@@ -1,0 +1,15 @@
+{% extends "registre/base.html" %}
+{% block titre %}Importer un registre{% endblock %}
+{% block classe %}bureau{% endblock %}
+{% block contenu %}
+  <h1>Importer un registre</h1>
+  <p class="intro">Choisissez le fichier <strong>export_registre_{{ destination|lower }}.json</strong> de l’ancienne version, ou une sauvegarde téléchargée depuis « Données ». Le registre doit être vide.</p>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <p><input type="file" name="fichier" accept=".json" aria-label="Fichier à importer" required></p>
+    <div class="actions">
+      <button type="submit">Importer</button>
+      <a class="btn secondaire" href="{% url 'liste' %}">Retour aux tournées</a>
+    </div>
+  </form>
+{% endblock %}

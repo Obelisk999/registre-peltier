@@ -1,0 +1,10 @@
+<dialog id="confirmation" aria-labelledby="question">
+  <form method="post">
+    {% csrf_token %}
+    <p id="question"></p>
+    <div class="actions">
+      <button type="button" class="secondaire" data-fermer autofocus>Annuler</button>
+      <button type="submit" class="danger">Supprimer</button>
+    </div>
+  </form>
+</dialog>

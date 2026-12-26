@@ -1,0 +1,24 @@
+{% extends "registre/base.html" %}
+{% block titre %}Commencer une tournée{% endblock %}
+{% block classe %}tablette{% endblock %}
+{% block contenu %}
+<div class="depart" data-actualiser>
+  <h1>{{ jour|date:"l j F"|capfirst }}</h1>
+  <p class="contexte">Aucune tournée en cours vers {{ destination }}.</p>
+  <form method="post" action="{% url 'commencer' %}">
+    {% csrf_token %}
+    <button type="submit" class="geant">Commencer une tournée</button>
+  </form>
+{% if recentes %}
+  <h2>Compléter une tournée récente</h2>
+  <div class="tuiles">
+{% for t in recentes %}
+    <a class="tuile" href="{% url 'saisie_tournee' t.pk %}">
+      <strong>Tournée n° {{ t.pk }}</strong>
+      <span>{{ t.date_tournee|date:"l j F" }}, {{ t.heure_debut|time:"H:i" }} – {{ t.heure_fin|time:"H:i" }}</span>
+    </a>
+{% endfor %}
+  </div>
+{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% for tableau in t.tableaux %}
+<section class="tableau">
+  <div class="titre-tableau">
+    <h3>{{ tableau.fiche.tableau }}</h3>
+    <a class="no-print" href="{% url 'nouvelle_fiche' t.pk tableau.fiche.code %}">Ajouter une ligne</a>
+  </div>
+  <div class="defile">
+    <table class="lignes large">
+      <thead><tr>{% for colonne in tableau.colonnes %}<th scope="col">{{ colonne }}</th>{% endfor %}</tr></thead>
+      <tbody>
+{% for ligne in tableau.lignes %}
+        <tr>{% for cellule in ligne.cellules %}<td>{% if forloop.first %}<a href="{% url 'fiche' tableau.fiche.code ligne.id %}">{{ cellule|default:"Ouvrir" }}</a>{% else %}{{ cellule }}{% endif %}</td>{% endfor %}</tr>
+{% empty %}
+        <tr><td colspan="{{ tableau.colonnes|length }}" class="rien">Rien d’enregistré.</td></tr>
+{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endfor %}

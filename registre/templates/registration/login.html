@@ -1,0 +1,25 @@
+{% extends "registre/base.html" %}
+{% load static %}
+{% block titre %}Connexion – Registre des déchets – {{ destination }}{% endblock %}
+{% block classe %}page-connexion{% endblock %}
+{% block contenu %}
+  <section class="accueil-hopital">
+    <h1>Registre des déchets – {{ destination }}</h1>
+    <p>Hôpital Al Shifa<br>Déchets envoyés vers {{ destination }}</p>
+  </section>
+  <form class="connexion" method="post">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <img src="{% static 'registre/logo_adp.png' %}" alt="Entreprise ADP Djibouti" width="320" height="75">
+{% if form.errors %}
+    <p class="message error" role="alert">{{ form.non_field_errors.0|default:"Nom d’utilisateur ou mot de passe incorrect." }}</p>
+{% endif %}
+    <h2>Administratrice</h2>
+    <label for="username">Nom d’utilisateur</label>
+    <input type="text" id="username" name="username" autocomplete="username" autocapitalize="none" required autofocus>
+    <label for="password">Mot de passe</label>
+    <input type="password" id="password" name="password" autocomplete="current-password" required>
+    <button type="submit">Se connecter</button>
+    <p class="aide-connexion">Agents : pas de mot de passe. Si cette page s’affiche sur une tablette, demandez à la responsable de l’autoriser.</p>
+  </form>
+{% endblock %}

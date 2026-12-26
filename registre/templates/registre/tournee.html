@@ -1,0 +1,31 @@
+{% extends "registre/base.html" %}
+{% block titre %}Tournée n° {{ t.pk }}{% endblock %}
+{% block classe %}bureau{% endblock %}
+{% block contenu %}
+<div class="tete-jour">
+  <div>
+    <h1>Tournée n° {{ t.pk }}</h1>
+    <p>{{ t.date_tournee|date:"l j F Y"|capfirst|default:"Sans date" }}, vers {{ destination }}</p>
+  </div>
+  <div class="outils no-print">
+{% if t.date_tournee %}    <a class="btn secondaire" href="{% url 'jour' t.date_tournee|date:'Y-m-d' %}">Voir la journée</a>{% endif %}
+    <button type="button" class="secondaire" data-imprimer>Imprimer</button>
+    <button type="button" class="danger" data-supprimer="{% url 'supprimer' t.pk %}" data-question="Supprimer définitivement la tournée n° {{ t.pk }} et toutes ses lignes ?">Supprimer</button>
+  </div>
+</div>
+<form class="entete" method="post">
+  {% csrf_token %}
+  <div><label for="e-date">Date</label><input type="date" id="e-date" name="date_tournee" value="{{ t.date_tournee|date:'Y-m-d' }}"></div>
+  <div><label for="e-debut">Heure de début</label><input type="time" id="e-debut" name="heure_debut" value="{{ t.heure_debut|time:'H:i' }}"></div>
+  <div><label for="e-fin">Heure de fin</label><input type="time" id="e-fin" name="heure_fin" value="{{ t.heure_fin|time:'H:i' }}"></div>
+  <div><label for="e-hopital">Hôpital</label><input id="e-hopital" name="hopital" maxlength="100" value="{{ t.hopital }}"></div>
+  <div><label for="e-agent1">Agent principal, évacuation</label><input id="e-agent1" name="agent1" maxlength="100" value="{{ t.agent1 }}"></div>
+  <div><label for="e-agent2">Agent principal, chargement</label><input id="e-agent2" name="agent2" maxlength="100" value="{{ t.agent2 }}"></div>
+  <div><label for="e-resp">Responsable du suivi</label><input id="e-resp" name="responsable" maxlength="100" value="{{ t.responsable }}"></div>
+  <div><label for="e-sign">Signature du responsable</label><input id="e-sign" name="signature_resp" maxlength="100" value="{{ t.signature_resp }}"></div>
+  <div><label for="e-dresp">Date de signature</label><input type="date" id="e-dresp" name="date_resp" value="{{ t.date_resp|date:'Y-m-d' }}"></div>
+  <div class="no-print"><button type="submit">Enregistrer</button></div>
+</form>
+{% include "registre/tableaux.html" %}
+{% include "registre/confirmation.html" %}
+{% endblock %}

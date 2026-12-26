@@ -1,0 +1,43 @@
+{% load static %}<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#8c1013">
+<title>{% block titre %}Registre des déchets – {{ destination }}{% endblock %}</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="{% static 'registre/style.css' %}">
+</head>
+<body class="{% block classe %}{% endblock %}">
+{% if user.is_authenticated %}
+<header class="barre no-print">
+  <a class="marque" href="{% url 'accueil' %}"><img src="{% static 'registre/logo_adp.png' %}" alt="ADP Djibouti, accueil" width="320" height="75"></a>
+{% if user.is_staff %}
+{% with page=request.resolver_match.url_name %}
+  <nav aria-label="Menu">
+    <a href="{% url 'accueil' %}"{% if page == 'accueil' or page == 'jour' %} aria-current="page"{% endif %}>Suivi du jour</a>
+    <a href="{% url 'liste' %}"{% if page == 'liste' or page == 'tournee' %} aria-current="page"{% endif %}>Tournées</a>
+    <a href="{% url 'donnees' %}"{% if page == 'donnees' %} aria-current="page"{% endif %}>Données</a>
+    <a href="{% url 'tablettes' %}"{% if page == 'tablettes' or page == 'qr_tablette' %} aria-current="page"{% endif %}>Tablettes</a>
+{% if user.is_superuser %}    <a href="{% url 'admin:auth_user_changelist' %}">Utilisateurs</a>{% endif %}
+    <a href="{% url 'saisie' %}"{% if page == 'saisie' or page == 'saisie_tournee' %} aria-current="page"{% endif %}>Vue tablette</a>
+  </nav>
+{% endwith %}
+{% endif %}
+  <p class="lieu">Déchets → {{ destination }}</p>
+  <form class="compte" method="post" action="{% url 'deconnexion' %}">
+    {% csrf_token %}
+    <span>{{ user.get_full_name|default:user.get_username }}</span>
+{% if user.is_staff %}    <button type="submit" class="discret">Se déconnecter</button>{% endif %}
+  </form>
+</header>
+{% endif %}
+<main>
+{% for message in messages %}
+  <p class="message {{ message.tags }}" role="status">{{ message }}</p>
+{% endfor %}
+{% block contenu %}{% endblock %}
+</main>
+<script src="{% static 'registre/app.js' %}"></script>
+</body>
+</html>

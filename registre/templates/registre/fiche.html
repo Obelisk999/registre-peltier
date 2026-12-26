@@ -1,0 +1,75 @@
+{% extends "registre/base.html" %}
+{% block titre %}{{ service|default:fiche.titre }}{% endblock %}
+{% block classe %}tablette{% endblock %}
+{% block contenu %}
+<form id="fiche" class="passage" data-url="{% url 'enregistrer' %}" novalidate>
+  {% csrf_token %}
+  <input type="hidden" name="type" value="{{ fiche.code }}">
+  <input type="hidden" name="id" value="{{ ligne.pk|default:0 }}">
+  <input type="hidden" name="tournee" value="{{ tournee.pk }}">
+  <input type="hidden" name="jeton" value="{{ jeton }}">
+{% if service %}  <input type="hidden" name="service_zone" value="{{ service }}">{% endif %}
+
+  <a class="retour" href="{{ retour }}">← Retour à la tournée</a>
+  <h1>{{ service|default:fiche.titre }}</h1>
+  <p class="contexte">{% if service %}{{ fiche.titre }} · {% endif %}Tournée n° {{ tournee.pk }}{% if tournee.date_tournee %} · {{ tournee.date_tournee|date:"l j F Y" }}{% endif %}</p>
+{% if note %}  <p class="note">{{ note }}</p>{% endif %}
+
+{% for c in champs %}
+  <fieldset>
+    <legend>{{ c.libelle }}{% if not c.requis %} <small>facultatif</small>{% endif %}</legend>
+{% if c.type == "cases" %}
+    <div class="taches">
+{% for option, cochee in c.options %}
+      <label><input type="checkbox" name="{{ c.nom }}" value="{{ option }}" data-liste{% if cochee %} checked{% endif %}><span>{{ option }}</span></label>
+{% endfor %}
+    </div>
+{% elif c.type == "choix" %}
+    <div class="taches">
+{% for option, cochee in c.options %}
+      <label><input type="radio" name="{{ c.nom }}" value="{{ option }}"{% if cochee %} checked{% endif %}><span>{{ option }}</span></label>
+{% endfor %}
+    </div>
+{% elif c.type == "long" %}
+    <textarea name="{{ c.nom }}" rows="3" aria-label="{{ c.libelle }}">{{ c.valeur }}</textarea>
+{% elif c.type == "moment" %}
+    <div class="avec-bouton">
+      <input type="datetime-local" name="{{ c.nom }}" aria-label="{{ c.libelle }}" value="{{ c.valeur|date:'Y-m-d\TH:i' }}">
+      <button type="button" class="puce" data-maintenant>Maintenant</button>
+    </div>
+{% elif c.type == "heure" %}
+    <div class="avec-bouton">
+      <input type="time" name="{{ c.nom }}" aria-label="{{ c.libelle }}" value="{{ c.valeur|time:'H:i' }}">
+      <button type="button" class="puce" data-maintenant>Maintenant</button>
+    </div>
+{% else %}
+{% if c.options %}
+    <div class="choix">
+{% for option in c.options %}
+      <button type="button" class="puce" data-valeur="{{ option }}">{{ option }}</button>
+{% endfor %}
+    </div>
+{% endif %}
+    <input type="text" name="{{ c.nom }}" aria-label="{{ c.libelle }}" maxlength="{{ c.max }}" inputmode="{{ c.clavier }}" autocomplete="off" value="{{ c.valeur }}">
+{% endif %}
+{% if c.aide %}    <p class="aide">{{ c.aide }}</p>{% endif %}
+  </fieldset>
+{% endfor %}
+
+  <div class="valider">
+    <p class="message error" id="erreur" role="alert" hidden></p>
+    <button type="submit">Enregistrer</button>
+  </div>
+{% if ligne %}
+  <div class="actions">
+{% if service %}
+    <a class="btn secondaire" href="{% url 'nouvelle_fiche' tournee.pk 'evacuation' %}?service={{ service|urlencode:'' }}">Ajouter un autre passage</a>
+{% endif %}
+{% if user.is_staff %}
+    <button type="button" class="danger" data-supprimer="{% url 'supprimer_ligne' fiche.code ligne.pk %}" data-question="Supprimer définitivement cette ligne ({{ service|default:fiche.titre }}) ?">Supprimer</button>
+{% endif %}
+  </div>
+{% endif %}
+</form>
+{% include "registre/confirmation.html" %}
+{% endblock %}
