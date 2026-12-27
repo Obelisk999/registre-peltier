@@ -8,7 +8,7 @@ Application web pour suivre l'évacuation des déchets ordinaires de l'Hôpital 
 
 https://github.com/user-attachments/assets/aad38a94-67dd-467e-81a2-b19ede7951df
 
-- **Vidéo tutoriel** (3 min 51, voix en français) : le formulaire des agents, puis le travail du bureau. [Télécharger la vidéo](docs/tutoriel.mp4)
+- **Vidéo tutoriel** (3 min 51, voix en français) : le formulaire des agents, puis le travail du bureau. [Télécharger la vidéo](https://github.com/Obelisk999/registre-peltier/raw/main/docs/tutoriel.mp4)
 - **[Manuel d'utilisation](docs/manuel-utilisation.pdf)** (PDF) : les pages des agents peuvent être imprimées et affichées près de la tablette
 
 ## Le formulaire des agents
