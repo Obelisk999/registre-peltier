@@ -3,39 +3,29 @@
 {% block classe %}bureau{% endblock %}
 {% block contenu %}
 <h1>Tablettes</h1>
-<p class="intro">Les agents n’ont pas de mot de passe. Seuls les appareils autorisés ici peuvent ouvrir le registre. Si une tablette est perdue ou volée, retirez-la : elle est bloquée tout de suite.</p>
-
-<form class="outils ajout-tablette" method="post">
+<p>Seules les tablettes de cette liste peuvent ouvrir le formulaire. Une tablette perdue ? Appuyez sur « Retirer ».</p>
+<form class="ligne" method="post">
   {% csrf_token %}
-  <label for="nom">Nom de la tablette</label>
-  <input type="text" id="nom" name="nom" maxlength="60" placeholder="Exemple : Tablette étage 1" autocomplete="off" required>
+  <input type="text" id="nom" name="nom" maxlength="60" aria-label="Nom de la tablette" placeholder="Nom : Tablette étage 1" autocomplete="off" required>
   <button type="submit">Autoriser une tablette</button>
 </form>
-
 <div class="defile">
-  <table class="lignes">
-    <thead><tr><th scope="col">Tablette</th><th scope="col">État</th><th scope="col"><span class="cache">Actions</span></th></tr></thead>
-    <tbody>
+<table>
+  <thead><tr><th scope="col">Tablette</th><th scope="col">État</th><th></th><th></th></tr></thead>
+  <tbody>
 {% for t in tablettes %}
 {% with nom=t.first_name|default:t.username %}
-      <tr>
-        <td><strong>{{ nom }}</strong></td>
-        <td>{% if t.last_login and t.has_usable_password %}Ancien compte avec mot de passe : à relier{% elif t.last_login %}Autorisée le {{ t.last_login|date:"j F Y à H:i" }}{% else %}Pas encore reliée{% endif %}</td>
-        <td><div class="actions">
-{% if t.last_login %}
-          <button type="button" class="secondaire petit" data-supprimer="{% url 'relier_tablette' t.pk %}" data-action="Continuer" data-question="Relier un autre appareil à « {{ nom }} » ? L’appareil actuel sera déconnecté.">Nouveau QR code</button>
-{% else %}
-          <form method="post" action="{% url 'relier_tablette' t.pk %}">{% csrf_token %}<button type="submit" class="petit">Afficher le QR code</button></form>
-{% endif %}
-          <button type="button" class="danger petit" data-supprimer="{% url 'retirer_tablette' t.pk %}" data-action="Retirer" data-question="Retirer « {{ nom }} » ? Elle ne pourra plus ouvrir le registre. Ce qui a été saisi est gardé.">Retirer</button>
-        </div></td>
-      </tr>
+    <tr>
+      <td>{{ nom }}</td>
+      <td>{% if t.last_login and t.has_usable_password %}Ancien compte : à relier{% elif t.last_login %}Autorisée le {{ t.last_login|date:"j F Y" }}{% else %}Pas encore reliée{% endif %}</td>
+      <td><form method="post" action="{% url 'relier_tablette' t.pk %}"{% if t.last_login %} data-question="Relier un autre appareil à « {{ nom }} » ? L’appareil actuel sera déconnecté."{% endif %}>{% csrf_token %}<button type="submit" class="lien">{% if t.last_login %}Nouveau QR code{% else %}Voir le QR code{% endif %}</button></form></td>
+      <td><form method="post" action="{% url 'retirer_tablette' t.pk %}" data-question="Retirer « {{ nom }} » ? Elle ne pourra plus ouvrir le formulaire.">{% csrf_token %}<button type="submit" class="lien">Retirer</button></form></td>
+    </tr>
 {% endwith %}
 {% empty %}
-      <tr><td colspan="3" class="vide">Aucune tablette autorisée pour le moment.</td></tr>
+    <tr><td colspan="4">Aucune tablette pour le moment.</td></tr>
 {% endfor %}
-    </tbody>
-  </table>
+  </tbody>
+</table>
 </div>
-{% include "registre/confirmation.html" %}
 {% endblock %}

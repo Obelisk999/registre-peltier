@@ -1,44 +1,14 @@
 {% extends "registre/base.html" %}
-{% block titre %}Où sont les données{% endblock %}
+{% block titre %}Sauvegarde et Excel{% endblock %}
 {% block classe %}bureau{% endblock %}
 {% block contenu %}
-<h1>Où sont les données</h1>
-<p class="intro">Rien n’est gardé dans les tablettes. Chaque enregistrement part tout de suite dans la base de données{% if stockage.neon %} Neon{% endif %} : si une tablette est cassée ou volée, ce qui a été enregistré reste en sécurité.</p>
-
-<ol class="trajet">
-  <li><h2>Tablettes et PC</h2><p>Servent à saisir et à consulter.</p><p class="garde">Ne gardent aucune donnée</p></li>
-  <li><h2>Site{% if en_ligne %} (Render){% endif %}</h2><p>Affiche les pages et contrôle les accès.{% if version %} Version {{ version }}.{% endif %}</p><p class="garde">Ne garde aucune donnée</p>
-{% if en_ligne %}    <a href="https://dashboard.render.com/" target="_blank" rel="noopener">Ouvrir Render</a>{% endif %}</li>
-  <li class="coffre"><h2>Base de données : {{ stockage.base }}</h2><p>{{ stockage.lieu }}{% if stockage.lieu %} · {% endif %}{{ stockage.taille|filesizeformat }}</p><p class="garde">Garde tout : tournées, agents, comptes</p>
-{% if stockage.neon %}    <a href="https://console.neon.tech/" target="_blank" rel="noopener">Ouvrir Neon</a>{% endif %}</li>
-</ol>
-{% if depot %}<p>Le code du site est sur GitHub, dans <a href="https://github.com/{{ depot }}" target="_blank" rel="noopener">{{ depot }}</a>. Il ne contient aucune donnée du registre.</p>{% endif %}
-
-<div class="colonnes egales">
-  <section>
-    <h2>Ce qui est enregistré</h2>
-    <dl>
-      <dt>Tournées</dt><dd>{{ stockage.tournees }}</dd>
-{% for titre, nombre in stockage.lignes %}
-      <dt>{{ titre }}</dt><dd>{{ nombre }}</dd>
-{% endfor %}
-      <dt>Première tournée</dt><dd>{{ stockage.premiere.date_tournee|date:"j F Y"|default:"Aucune" }}</dd>
-      <dt>Dernière tournée</dt><dd>{{ stockage.derniere.date_tournee|date:"j F Y"|default:"Aucune" }}</dd>
-    </dl>
-  </section>
-  <section>
-    <h2>Garder une copie sur ce PC</h2>
-    <p>Téléchargez une sauvegarde chaque semaine : une suppression par erreur ne peut pas toujours être annulée.</p>
-    <div class="actions">
-      <a class="btn" href="{% url 'sauvegarde' %}" download>Télécharger la sauvegarde</a>
-    </div>
-    <p>Pour Excel, un fichier par tableau :</p>
-    <div class="actions">
+<h1>Sauvegarde et Excel</h1>
+<p>{{ stockage.tournees }} tournée{{ stockage.tournees|pluralize }} enregistrée{{ stockage.tournees|pluralize }}. Tout est gardé dans la base {{ stockage.base }}{% if stockage.lieu %} ({{ stockage.lieu }}){% endif %}, rien dans les tablettes.</p>
+<table>
 {% for f in fiches %}
-      <a class="btn secondaire" href="{% url 'export_excel' f.code %}" download>{{ f.titre }}</a>
+  <tr><td><a href="{% url 'export_excel' f.code %}" download>Excel : {{ f.titre }}</a></td><td>Pour lire ou imprimer</td></tr>
 {% endfor %}
-    </div>
-    <p>La sauvegarde (.json) sert à tout remettre en place dans un registre vide. Elle ne contient pas les comptes. Ces fichiers contiennent les noms des agents : gardez-les en lieu sûr.</p>
-  </section>
-</div>
+  <tr><td><a href="{% url 'sauvegarde' %}" download>Télécharger la sauvegarde</a></td><td>À faire chaque semaine. Sert à tout remettre en cas de perte</td></tr>
+</table>
+<p class="gris">Ces fichiers contiennent les noms des agents : gardez-les en lieu sûr.</p>
 {% endblock %}

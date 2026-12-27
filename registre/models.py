@@ -31,6 +31,12 @@ class Tournee(models.Model):
         super().save(*args, **kwargs)
 
 
+def _quantite(nombre, mot):
+    if not nombre.isdecimal():  # quantité écrite en toutes lettres dans l'ancien registre
+        return nombre
+    return f"{nombre} {mot}{'s' if int(nombre) > 1 else ''}"
+
+
 class Ligne(models.Model):
     """Une ligne d'un tableau de la tournée."""
 
@@ -59,6 +65,10 @@ class Evacuation(Ligne):
     class Meta(Ligne.Meta):
         verbose_name = "évacuation"
 
+    @property
+    def resume(self):
+        return f"{self.service_zone}, {_quantite(self.nb_sacs, 'sac')}"
+
 
 class Chargement(Ligne):
     """Tableau 2."""
@@ -75,6 +85,10 @@ class Chargement(Ligne):
 
     class Meta(Ligne.Meta):
         verbose_name = "chargement"
+
+    @property
+    def resume(self):
+        return f"Camion chargé, {_quantite(self.nb_bacs, 'bac')}"
 
 
 class Transport(Ligne):
@@ -93,6 +107,10 @@ class Transport(Ligne):
 
     class Meta(Ligne.Meta):
         verbose_name = "transport"
+
+    @property
+    def resume(self):
+        return "Arrivé à Peltier" if self.date_arrivee else "Parti à Peltier"
 
 
 class EssaiConnexion(models.Model):

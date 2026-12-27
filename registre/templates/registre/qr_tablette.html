@@ -1,21 +1,15 @@
 {% extends "registre/base.html" %}
 {% block titre %}Autoriser {{ tablette.first_name|default:tablette.username }}{% endblock %}
-{% block classe %}bureau{% endblock %}
 {% block contenu %}
-<a class="retour" href="{% url 'tablettes' %}">← Retour aux tablettes</a>
-<h1>Autoriser « {{ tablette.first_name|default:tablette.username }} »</h1>
-<div class="autoriser">
-  <div class="qr" role="img" aria-label="QR code à scanner avec la tablette">{{ image }}</div>
-  <div>
-    <ol>
-      <li>Avec la tablette, scannez ce code avec l’appareil photo.</li>
-      <li>Ouvrez le lien, puis touchez « Utiliser cette tablette ».</li>
-      <li>Ajoutez la page à l’écran d’accueil : elle s’ouvrira toujours sans mot de passe.</li>
-    </ol>
-    <p>Ce code marche <strong>une seule fois</strong>, pendant 15 minutes. Ne l’envoyez à personne d’autre.</p>
-    <label class="champ" for="lien">Sans appareil photo, ouvrez ce lien sur la tablette :</label>
-    <input id="lien" type="text" value="{{ lien }}" readonly>
-    <p class="actions"><a class="btn" href="{% url 'qr_tablette' tablette.pk %}">C’est fait, vérifier</a></p>
-  </div>
-</div>
+<p><a href="{% url 'tablettes' %}">← Retour</a></p>
+<h1>{{ tablette.first_name|default:tablette.username }}</h1>
+<ol>
+  <li>Scannez ce code avec la tablette.</li>
+  <li>Ouvrez le lien et appuyez sur « Utiliser cette tablette ».</li>
+  <li>Ajoutez la page à l’écran d’accueil.</li>
+</ol>
+<div class="qr" role="img" aria-label="QR code à scanner avec la tablette">{{ image }}</div>
+<p>Ce code marche une seule fois, pendant 15 minutes.</p>
+<div class="question"><label for="lien">Pas d’appareil photo ? Ouvrez ce lien sur la tablette :</label><input id="lien" type="text" value="{{ lien }}" readonly></div>
+<p class="ligne"><a class="btn" href="{% url 'qr_tablette' tablette.pk %}">C’est fait</a></p>
 {% endblock %}

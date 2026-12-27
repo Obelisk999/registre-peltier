@@ -1,19 +1,13 @@
 {% extends "registre/base.html" %}
 {% block titre %}Autoriser cette tablette{% endblock %}
-{% block classe %}tablette{% endblock %}
 {% block contenu %}
-<div class="passage">
 {% if tablette %}
-  <h1>{{ tablette.first_name|default:tablette.username }}</h1>
-  <p>Cet appareil pourra remplir le registre sans mot de passe.</p>
-{% if user.is_staff %}  <p class="message error">Vous êtes connectée comme administratrice sur cet appareil. Si vous continuez, il deviendra une tablette d’agent.</p>{% endif %}
-  <form class="valider" method="post">
-    {% csrf_token %}
-    <button type="submit">Utiliser cette tablette</button>
-  </form>
+<h1>{{ tablette.first_name|default:tablette.username }}</h1>
+<p>Cette tablette pourra ouvrir le formulaire sans mot de passe.</p>
+{% if user.is_staff %}<p class="message error">Attention : vous êtes connectée au bureau sur cet appareil. Il deviendra une tablette d’agent.</p>{% endif %}
+<form method="post">{% csrf_token %}<button type="submit" class="principal">Utiliser cette tablette</button></form>
 {% else %}
-  <h1>Ce lien ne marche plus</h1>
-  <p>Il a déjà servi ou il a plus de 15 minutes. Demandez un nouveau QR code à la responsable.</p>
+<h1>Ce lien ne marche plus</h1>
+<p>Il a déjà servi, ou il a plus de 15 minutes. Demandez un nouveau QR code à la responsable.</p>
 {% endif %}
-</div>
 {% endblock %}

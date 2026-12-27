@@ -1,0 +1,33 @@
+{% if c.type == "cases" or c.type == "choix" %}
+<fieldset class="question"{% if c.requis %} data-requis{% endif %}>
+  <legend>{{ c.libelle }}</legend>
+  <div class="cote">
+{% for option, cochee in c.options %}
+    <label class="cocher"><input type="{% if c.type == 'cases' %}checkbox{% else %}radio{% endif %}" name="{{ c.nom }}" value="{{ option }}"{% if cochee %} checked{% endif %}{% if c.type == 'cases' %} data-liste{% endif %}> {{ option }}</label>
+{% endfor %}
+  </div>
+</fieldset>
+{% else %}
+<div class="question"{% if c.requis %} data-requis{% endif %}>
+  <label for="{{ c.id }}">{{ c.libelle }}</label>
+{% if c.type == "service" %}
+  <select id="{{ c.id }}" name="{{ c.nom }}" data-autre="{{ c.id }}-autre">
+    <option value="">Choisir</option>
+{% for etage, services in c.etages %}
+    <optgroup label="{{ etage }}">
+{% for s in services %}      <option{% if s == c.valeur %} selected{% endif %}>{{ s }}</option>
+{% endfor %}    </optgroup>
+{% endfor %}
+    <option value="+"{% if c.autre %} selected{% endif %}>Autre service</option>
+  </select>
+  <input type="text" id="{{ c.id }}-autre" name="{{ c.nom }}" maxlength="{{ c.max }}" aria-label="Écrire le service" placeholder="Écrire le service" value="{{ c.autre }}" hidden>
+{% elif c.type == "heure" %}
+  <input type="time" id="{{ c.id }}" name="{{ c.nom }}" value="{{ c.valeur|time:'H:i' }}">
+{% elif c.type == "moment" %}
+  <input type="datetime-local" id="{{ c.id }}" name="{{ c.nom }}" value="{{ c.valeur|date:'Y-m-d\TH:i' }}">
+{% else %}
+  <input type="text" id="{{ c.id }}" name="{{ c.nom }}" value="{{ c.valeur }}" inputmode="{{ c.clavier }}"{% if c.max %} maxlength="{{ c.max }}"{% endif %}{% if c.options %} list="{{ c.id }}-liste"{% endif %}>
+{% if c.options %}  <datalist id="{{ c.id }}-liste">{% for o in c.options %}<option value="{{ o }}">{% endfor %}</datalist>{% endif %}
+{% endif %}
+</div>
+{% endif %}

@@ -1,79 +1,72 @@
 {% extends "registre/base.html" %}
-{% block titre %}Tournée n° {{ tournee.pk }}{% endblock %}
-{% block classe %}tablette{% endblock %}
 {% block contenu %}
-<div class="tete-saisie" data-actualiser>
-  <div>
-    <h1>Tournée n° {{ tournee.pk }}</h1>
-    <p>{{ tournee.date_tournee|date:"l j F"|capfirst }}, commencée à {{ tournee.heure_debut|time:"H:i" }}{% if tournee.heure_fin %}, terminée à {{ tournee.heure_fin|time:"H:i" }}{% endif %}</p>
-  </div>
-  <p class="compteur"><strong>{{ faits }}</strong> services faits sur {{ total }}</p>
-</div>
-<nav class="equipes" aria-label="Étapes de la tournée">
-  <a href="#evacuation"><strong>1. Évacuation</strong><span>{{ faits }} / {{ total }} services</span></a>
-  <a href="#chargement"><strong>2. Chargement</strong><span>{{ chargements|length }} enregistré{{ chargements|length|pluralize }}</span></a>
-  <a href="#transport"><strong>3. Transport</strong><span>{{ transports|length }} enregistré{{ transports|length|pluralize }}</span></a>
-</nav>
-<div class="jauge" aria-hidden="true"><i style="width:{{ pourcent }}%"></i></div>
+<h1>Déchets, {{ destination }}</h1>
+<p class="gris">{{ jour|date:"l j F"|capfirst }}</p>
 
-<section class="etape" id="evacuation">
-  <h2>1. Évacuation des services</h2>
-  <p>Touchez un service quand ses sacs sont sortis.</p>
-{% for etage in etages %}
-  <h3>{{ etage.nom }}</h3>
-  <div class="tuiles">
-{% for s in etage.services %}
-{% if s.lignes %}
-{% with l=s.lignes|last %}
-    <a class="tuile faite" href="{% url 'fiche' 'evacuation' l.pk %}">
-      <strong>{{ s.nom|default:"Service sans nom" }}</strong>
-      <span>{{ l.nb_sacs|default:"?" }} sac{{ l.nb_sacs|pluralize }}{% if l.signature_agent %} · {{ l.signature_agent }}{% endif %}{% if s.lignes|length > 1 %} · {{ s.lignes|length }} passages{% endif %}</span>
-    </a>
-{% endwith %}
+<form id="formulaire" data-url="{% url 'enregistrer' %}" autocomplete="off" novalidate>
+  {% csrf_token %}
+  <input type="hidden" name="jeton" value="{{ jeton }}">
+
+  <fieldset class="question" data-requis>
+    <legend>Que faites-vous ?</legend>
+{% for e in etapes %}
+    <label class="cocher"><input type="radio" name="etape" value="{{ e.code }}"> {{ e.titre }}</label>
+{% endfor %}
+  </fieldset>
+
+  <div data-pour="evacuation chargement transport" hidden>
+    <div class="question" data-requis>
+      <label for="nom">Votre nom</label>
+{% if noms %}
+      <select id="nom" name="nom" data-autre="nom-autre" data-nom>
+        <option value="">Choisir</option>
+{% for n in noms %}        <option>{{ n }}</option>
+{% endfor %}        <option value="+">Autre nom</option>
+      </select>
+      <input type="text" id="nom-autre" name="nom" maxlength="100" aria-label="Écrire le nom" placeholder="Écrire le nom" autocapitalize="words" hidden>
 {% else %}
-    <a class="tuile" href="{% url 'nouvelle_fiche' tournee.pk 'evacuation' %}?service={{ s.nom|urlencode:'' }}">
-      <strong>{{ s.nom }}</strong>
-      <span>À faire</span>
-    </a>
+      <input type="text" id="nom" name="nom" maxlength="100" autocapitalize="words">
 {% endif %}
-{% endfor %}
+    </div>
   </div>
-{% endfor %}
-  <p class="autre-zone"><a class="btn secondaire" href="{% url 'nouvelle_fiche' tournee.pk 'evacuation' %}">Ajouter un autre service</a></p>
-</section>
 
-<section class="etape" id="chargement">
-  <h2>2. Chargement dans le véhicule</h2>
-  <div class="tuiles">
-{% for c in chargements %}
-    <a class="tuile faite" href="{% url 'fiche' 'chargement' c.pk %}">
-      <strong>{{ c.nb_bacs|default:"?" }} bac{{ c.nb_bacs|pluralize }}</strong>
-      <span>{{ c.nom_agent }}{% if c.date_heure %} · {{ c.date_heure|date:"H:i" }}{% endif %}</span>
-    </a>
+{% for e in etapes %}
+  <div data-pour="{{ e.code }}" hidden>
+{% if e.code == "arrivee" %}
+{% if camions|length > 1 %}
+    <fieldset class="question" data-requis>
+      <legend>Quel camion ?</legend>
+{% for camion in camions %}
+      <label class="cocher"><input type="radio" name="transport" value="{{ camion.pk }}"> {{ camion.nom_chauffeur }}, parti à {{ camion.date_depart|date:"H:i" }}</label>
 {% endfor %}
-    <a class="tuile" href="{% url 'nouvelle_fiche' tournee.pk 'chargement' %}"><strong>Ajouter un chargement</strong><span>À remplir par l’agent de chargement</span></a>
-  </div>
-</section>
-
-<section class="etape" id="transport">
-  <h2>3. Transport vers {{ destination }}</h2>
-  <div class="tuiles">
-{% for t in transports %}
-    <a class="tuile {% if t.date_arrivee %}faite{% else %}en-route{% endif %}" href="{% url 'fiche' 'transport' t.pk %}">
-      <strong>{{ t.nom_chauffeur|default:"Chauffeur non indiqué" }}</strong>
-      <span>{% if t.date_arrivee %}Arrivé à {{ t.date_arrivee|date:"H:i" }}{% else %}En route depuis {{ t.date_depart|date:"H:i" }}. Touchez pour noter l’arrivée.{% endif %}</span>
-    </a>
-{% endfor %}
-    <a class="tuile" href="{% url 'nouvelle_fiche' tournee.pk 'transport' %}"><strong>Ajouter un transport</strong><span>À remplir par le chauffeur</span></a>
-  </div>
-</section>
-
-{% if tournee.heure_fin %}
-<p class="fin-tournee"><a class="btn secondaire" href="{% url 'saisie' %}">Retour à la tournée en cours</a></p>
+    </fieldset>
 {% else %}
-<div class="fin-tournee">
-  <button type="button" class="secondaire" data-supprimer="{% url 'terminer' tournee.pk %}" data-action="Terminer" data-question="Terminer la tournée n° {{ tournee.pk }} ? Vous pourrez encore la compléter aujourd’hui et demain.">Terminer la tournée</button>
-</div>
+    <input type="hidden" name="transport" value="{{ camions.0.pk }}">
+    <p class="rappel">{{ camions.0.nom_chauffeur }}, parti à {{ camions.0.date_depart|date:"H:i" }}</p>
 {% endif %}
-{% include "registre/confirmation.html" %}
+{% endif %}
+{% for c in e.champs %}{% include "registre/question.html" %}{% endfor %}
+{% if e.note %}    <p class="rappel">{{ e.note }}</p>{% endif %}
+  </div>
+{% endfor %}
+
+  <div data-pour="evacuation chargement transport arrivee" hidden>
+    <div class="question">
+      <label for="probleme">Un problème ? <small>(si oui, écrire ici)</small></label>
+      <input type="text" id="probleme" name="observations">
+    </div>
+  </div>
+
+  <p class="message error" id="erreur" role="alert" hidden></p>
+  <button type="submit" class="principal">Enregistrer</button>
+</form>
+
+{% if faits %}
+<h2>Déjà fait</h2>
+<table>
+{% for f in faits %}
+  <tr><td>{{ f.ligne.resume }}</td><td>{{ f.agent }}</td><td>{{ f.heure|date:"H:i" }}</td><td class="court"><a href="{% url 'fiche' f.fiche.code f.ligne.pk %}" aria-label="Corriger : {{ f.ligne.resume }}">Corriger</a></td></tr>
+{% endfor %}
+</table>
+{% endif %}
 {% endblock %}

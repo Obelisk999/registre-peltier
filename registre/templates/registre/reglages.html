@@ -1,0 +1,14 @@
+{% extends "registre/base.html" %}
+{% block titre %}Réglages{% endblock %}
+{% block classe %}bureau{% endblock %}
+{% block contenu %}
+<h1>Réglages</h1>
+<table>
+  <tr><td><a href="{% url 'tablettes' %}">Tablettes</a></td><td>Autoriser ou retirer une tablette</td></tr>
+  <tr><td><a href="{% url 'donnees' %}">Sauvegarde et Excel</a></td><td>Télécharger les données</td></tr>
+{% if user.is_superuser %}
+  <tr><td><a href="{% url 'admin:auth_user_changelist' %}">Comptes du bureau</a></td><td>Changer un nom ou un mot de passe</td></tr>
+  <tr><td><a href="{% url 'importer' %}">Importer l’ancien registre</a></td><td>À faire une seule fois, avant toute saisie</td></tr>
+{% endif %}
+</table>
+{% endblock %}

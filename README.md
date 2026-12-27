@@ -1,55 +1,55 @@
 # Registre des déchets vers Peltier
 
-Application web pour suivre l'évacuation des déchets ordinaires de l'Hôpital Al Shifa (Djibouti) vers Peltier, assurée par l'entreprise ADP. Les agents et le chauffeur remplissent la tournée sur une tablette ; l'administratrice suit la journée depuis son bureau.
-
-![Le suivi du jour](docs/captures/jour.png)
+Application web pour suivre l'évacuation des déchets ordinaires de l'Hôpital Al Shifa (Djibouti) vers Peltier, assurée par l'entreprise ADP. Les agents et le chauffeur remplissent **un seul formulaire court** sur une tablette ou un téléphone ; l'administratrice suit la journée depuis son bureau.
 
 *Les noms et les chiffres visibles sur les captures sont des exemples.*
 
-## Ce que fait l'application
+## Le formulaire des agents
 
-- Commencer une tournée en un seul bouton ; une seule est ouverte à la fois
-- **Étape 1, évacuation** : noter les sacs sortis de chaque service et le bon de sortie
-- **Étape 2, chargement** : noter les bacs chargés dans le véhicule
-- **Étape 3, transport** : noter le départ, puis l'arrivée à Peltier
-- Suivre la journée : tournées, sacs, bacs et transports
-- Rechercher, corriger, supprimer ou imprimer une tournée
+| **Que faites-vous ?** | **Je ramasse les sacs** | **Je suis arrivé** |
+|---|---|---|
+| <img src="docs/captures/vide.png" alt="Que faites-vous ?" width="240"> | <img src="docs/captures/rempli.png" alt="Je ramasse les sacs" width="240"> | <img src="docs/captures/arrivee.png" alt="Je suis arrivé" width="240"> |
+
+- Une première question, « Que faites-vous ? », puis seulement les questions utiles :
+  - **Je ramasse les sacs** : nom, service, nombre de sacs, équipement
+  - **Je charge le camion** : nom, nombre de bacs, équipement
+  - **Je pars à Peltier** : nom, numéro du bon de sortie
+  - **Je suis arrivé à Peltier** : dépôt vérifié ou non
+- La date, l'heure et la tournée se remplissent toutes seules
+- Les noms et les services se choisissent dans une liste
+- Une question oubliée est montrée directement à l'écran
+- Si le Wi-Fi coupe, un message le dit ; un envoi parti deux fois ne compte qu'une fois
+
+## Le bureau
+
+![La journée vue du bureau](docs/captures/jour.png)
+
+- Voir la journée : sacs, bacs, départs, et les 3 tableaux du registre d'origine
+- Compléter les champs non demandés aux agents : moyen de déplacement, visas, état des bacs…
+- Rechercher, corriger, supprimer ou imprimer
 - Exporter pour Excel et télécharger une sauvegarde
-- Garder une seule ligne si le réseau coupe et que l'envoi part deux fois
 
-## Captures
-
-| **La tournée sur tablette** | **Évacuation d'un service** |
+| **Une tournée** | **Les anciens jours** |
 |---|---|
-| ![La tournée sur tablette](docs/captures/saisie.png) | ![Évacuation d'un service](docs/captures/fiche.png) |
-
-| **Le transport** | **Le détail d'une tournée** |
-|---|---|
-| ![Le transport](docs/captures/transport.png) | ![Le détail d'une tournée](docs/captures/tournee.png) |
-
-| **Les tournées enregistrées** | **Les tablettes autorisées** |
-|---|---|
-| ![Les tournées enregistrées](docs/captures/liste.png) | ![Les tablettes autorisées](docs/captures/tablettes.png) |
-
-Le même écran sur téléphone :
-
-<img src="docs/captures/telephone.png" alt="L'écran de saisie sur téléphone" width="260">
+| <img src="docs/captures/tournee.png" alt="Une tournée" width="420"> | <img src="docs/captures/liste.png" alt="Les anciens jours" width="420"> |
 
 ## Règles
 
-- 3 services sont proposés par défaut ; un autre peut être ajouté à la main.
-- Les deux agents principaux sont repris de la tournée précédente. Pour la première, l'administratrice les indique dans *Modifier la tournée*.
-- Une tournée de nuit commencée la veille reste ouverte après minuit.
+- 3 services sont proposés par défaut ; « Autre service » permet d'en écrire un.
+- La première saisie ouvre une tournée. L'arrivée du dernier camion la termine.
+- Une tournée continue après minuit tant qu'elle est en cours. Oubliée depuis plus de 6 heures, elle ne reçoit pas les sacs du lendemain.
+- Les deux agents principaux sont repris de la tournée précédente. Pour la première, l'administratrice les indique dans *Modifier*.
+- Une tablette peut corriger les saisies d'aujourd'hui et d'hier. Les plus anciennes sont réservées au bureau.
 
 ## Accès et sécurité
 
 | Qui | Accès | Ce qu'il peut faire |
 |---|---|---|
-| Agents et chauffeur | Tablette autorisée | Commencer, remplir et terminer une tournée ; compléter celles d'aujourd'hui et d'hier |
+| Agents et chauffeur | Tablette autorisée | Remplir le formulaire ; corriger les saisies d'aujourd'hui et d'hier |
 | Administratrice | Nom et mot de passe | Tout voir, corriger, supprimer, exporter, sauvegarder et gérer les tablettes |
 
 - **Tablettes sans mot de passe** : l'administratrice autorise chaque appareil une fois, avec un QR code à usage unique valable 15 minutes. Un appareil inconnu ne voit que la page de connexion.
-- **Tablette perdue ou volée** : le bouton *Retirer* coupe son accès tout de suite.
+- **Tablette perdue ou volée** : *Retirer* coupe son accès tout de suite.
 - **Mot de passe réservé au bureau** : le compte est bloqué 15 minutes après 10 essais ratés.
 - **Aucun secret dans le code** : la clé du site, l'adresse de la base et le compte administrateur viennent des variables d'environnement.
 
@@ -61,7 +61,7 @@ Python 3.13 · Django 5.2 · PostgreSQL (Neon) · Gunicorn · WhiteNoise · Segn
 |---|---|
 | `config/` | Réglages du projet et adresses des pages |
 | `registre/` | L'application : données, règles, pages et tests |
-| `registre/parametres.py` | **À modifier selon tes besoins** : les services affichés. Les champs demandés sont dans `registre/fiches.py` |
+| `registre/parametres.py` | **À modifier selon tes besoins** : les services affichés. Les questions posées sont dans `registre/fiches.py` |
 | `outils/exporter_mysql.php` | Reprise des données de l'ancienne version PHP |
 | `render.yaml`, `build.sh` | Mise en ligne sur Render |
 
@@ -82,7 +82,7 @@ $env:DEBUG='1'
 
 Le site s'ouvre sur http://127.0.0.1:8000, avec une base SQLite locale. `DEBUG=1` sert uniquement sur ton ordinateur, jamais en ligne.
 
-Lancer les 38 tests automatiques :
+Lancer les 42 tests automatiques :
 
 ```powershell
 .venv\Scripts\python.exe manage.py test
@@ -119,13 +119,13 @@ WampServer démarré, lance dans PowerShell, sur une seule ligne, avec tes propr
 C:\wamp64\bin\php\php8.3.28\php.exe outils\exporter_mysql.php C:\wamp64\www\registre2 "$env:USERPROFILE\Desktop\export_registre_peltier.json"
 ```
 
-Sur le site, connecté en administrateur, clique sur **Importer l'ancien registre** et choisis ce fichier. Fais-le **avant** toute saisie : l'import est refusé si le registre n'est pas vide.
+Sur le site, connecté en administrateur, ouvre **Réglages > Importer l'ancien registre** et choisis ce fichier. Fais-le **avant** toute saisie : l'import est refusé si le registre n'est pas vide.
 
 ### 4. Autoriser les tablettes
-Page **Tablettes** : donne un nom à la tablette, puis scanne le QR code avec elle. Tablette remplacée ou cookies effacés : *Nouveau QR code*.
+Page **Réglages > Tablettes** : donne un nom à la tablette, puis scanne le QR code avec elle. Tablette remplacée ou cookies effacés : *Nouveau QR code*.
 
 ### 5. Sauvegarder
-Page **Données** : télécharge la sauvegarde `.json` chaque semaine. Elle se restaure avec *Importer*, dans un registre vide.
+Page **Réglages > Sauvegarde et Excel** : télécharge la sauvegarde `.json` chaque semaine. Elle se restaure avec *Réglages > Importer l'ancien registre*, dans un registre vide.
 Ces fichiers contiennent des noms : ne les mets pas sur GitHub.
 
 ### Limites de l'offre gratuite de Render

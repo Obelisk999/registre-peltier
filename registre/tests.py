@@ -11,12 +11,17 @@ from django.core.management import CommandError, call_command
 from django.db import connection
 from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from . import parametres, services
 from .fiches import FICHES
 from .models import Chargement, Evacuation, Tournee, Transport
 
 JOUR = datetime.date(2026, 12, 21)
+
+
+def heure(jour, heures, minutes=0):
+    return timezone.make_aware(datetime.datetime(2026, 12, jour, heures, minutes))
 
 
 class RegistreTests(TestCase):
@@ -51,19 +56,19 @@ class RegistreTests(TestCase):
         self.assertNotIn("SQL secret", rep.json()["message"])
 
     def pages_du_bureau(self):
-        return [("jour", ["2026-12-21"]), ("liste", []), ("tournee", [self.tournee.pk]), ("donnees", []),
+        return [("jour", ["2026-12-21"]), ("liste", []), ("tournee", [self.tournee.pk]), ("reglages", []), ("donnees", []),
                 ("sauvegarde", []), ("export_excel", ["evacuation"]), ("importer", [])]
 
     def test_connexion_obligatoire(self):
         ligne = self.envoyer().json()["id"]
         t = self.tournee.pk
         anonyme = Client()
-        for nom, args in [("accueil", []), ("saisie", []), ("saisie_tournee", [t]), ("nouvelle_fiche", [t, "transport"]),
+        for nom, args in [("accueil", []), ("saisie", []), ("nouvelle_fiche", [t, "transport"]),
                           ("fiche", ["evacuation", ligne]), *self.pages_du_bureau()]:
             with self.subTest(nom):
                 url = reverse(nom, args=args)
                 self.assertRedirects(anonyme.get(url), f"{reverse('connexion')}?next={url}")
-        for nom, args in [("commencer", []), ("terminer", [t]), ("supprimer", [t]),
+        for nom, args in [("supprimer", [t]),
                           ("supprimer_ligne", ["evacuation", ligne]), ("enregistrer", [])]:
             with self.subTest(nom):
                 self.assertEqual(anonyme.post(reverse(nom, args=args)).status_code, 302)
@@ -73,7 +78,7 @@ class RegistreTests(TestCase):
 
     def test_bureau_reserve_a_admin(self):
         ligne = self.envoyer().json()["id"]
-        for nom, args in self.pages_du_bureau():
+        for nom, args in [("nouvelle_fiche", [self.tournee.pk, "transport"]), *self.pages_du_bureau()]:
             with self.subTest(nom):
                 self.assertEqual(self.client.get(reverse(nom, args=args)).status_code, 403)
         for nom, args in [("tournee", [self.tournee.pk]), ("supprimer", [self.tournee.pk]),
@@ -92,27 +97,100 @@ class RegistreTests(TestCase):
         client.force_login(self.agent)
         self.assertEqual(client.post(reverse("enregistrer"), "{}", content_type="application/json").status_code, 403)
 
-    def test_deroulement_d_une_tournee(self):
-        Tournee.objects.filter(pk=self.tournee.pk).update(agent1="Awa", agent2="Omar")
-        self.client.post(reverse("commencer"))  # déjà en cours : pas de doublon
-        self.assertEqual(Tournee.objects.count(), 1)
-        self.client.post(reverse("terminer", args=[self.tournee.pk]))
-        self.assertTemplateUsed(self.client.get(reverse("saisie")), "registre/depart.html")
-        self.client.post(reverse("commencer"))
-        nouvelle = Tournee.objects.order_by("-pk").first()
-        self.assertEqual((Tournee.objects.count(), nouvelle.agent1, nouvelle.agent2, nouvelle.mois_annee),
-                         (2, "Awa", "Omar", "2026-12"))
-        self.assertEqual(self.envoyer().status_code, 200)  # la tournée terminée peut encore être complétée
+    def etape(self, etape, quand=None, **champs):
+        """Le formulaire des agents : ni date, ni heure, ni tournée."""
+        base = {"evacuation": {"nom": "Awa", "service_zone": "Laboratoire", "nb_sacs": "3", "verif_epi": ["Masque"]},
+                "chargement": {"nom": "Omar", "nb_bacs": "2", "verif_epi": []},
+                "transport": {"nom": "Ali"}, "arrivee": {}}.get(etape, {})
+        donnees = {"etape": etape, "jeton": str(uuid.uuid4()), "observations": ""} | base | champs
+        with mock.patch("django.utils.timezone.now", return_value=quand or heure(21, 9)):
+            return self.client.post(reverse("enregistrer"), json.dumps(donnees), content_type="application/json")
 
-    def test_terminer_deux_fois_garde_la_premiere_heure(self):
-        Tournee.objects.filter(pk=self.tournee.pk).update(heure_fin="08:15")
-        self.client.post(reverse("terminer", args=[self.tournee.pk]))
+    def test_formulaire_du_debut_a_la_fin(self):
+        """L'agent ne s'occupe pas des tournées : elles s'ouvrent et se ferment toutes seules."""
+        Tournee.objects.filter(pk=self.tournee.pk).update(agent1="Awa", agent2="Omar", heure_fin="06:00")
+        page = self.client.get(reverse("saisie"))
+        self.assertNotContains(page, 'value="arrivee"')  # aucun camion en route
+        rep = self.etape("evacuation", heure(21, 8))
+        self.assertEqual((rep.status_code, rep.json()["retour"]), (200, reverse("saisie")))
+        self.etape("chargement", heure(21, 9))
+        self.etape("transport", heure(21, 10))
+        t = Tournee.objects.exclude(pk=self.tournee.pk).get()
+        self.assertEqual((t.agent1, t.agent2, t.mois_annee, str(t.heure_debut), t.heure_fin),
+                         ("Awa", "Omar", "2026-12", "08:00:00", None))
+        self.assertEqual((t.evacuations.get().signature_agent, t.chargements.get().nom_agent), ("Awa", "Omar"))
+        self.assertEqual(services.lisible(t.chargements.get().date_heure), "21/12/2026 09:00")
+        camion = t.transports.get()
+        page = self.client.get(reverse("saisie"))
+        self.assertContains(page, "Laboratoire, 3 sacs")
+        self.assertContains(page, "Camion chargé, 2 bacs")
+        self.assertContains(page, "Ali, parti à 10:00")
+        self.assertEqual(self.etape("arrivee", heure(21, 10, 45), transport=str(camion.pk)).status_code, 200)
+        t.refresh_from_db()
+        self.assertEqual((str(t.heure_fin), t.transports.count()), ("10:45:00", 1))
+        self.assertNotContains(self.client.get(reverse("saisie")), 'value="arrivee"')
+        self.etape("evacuation", heure(21, 14))
+        self.assertEqual(Tournee.objects.count(), 3)  # le ramassage suivant ouvre une nouvelle tournée
+
+    def test_arrivee(self):
+        camions = [Transport.objects.get(pk=self.etape("transport", nom=nom, observations="Pluie").json()["id"])
+                   for nom in ("Ali", "Said")]
+        self.assertContains(self.client.get(reverse("saisie")), "Quel camion ?")
+        for numero in ("", "x", "999"):
+            self.assertEqual(self.etape("arrivee", transport=numero).status_code, 400)
+        self.etape("arrivee", heure(21, 11), transport=str(camions[0].pk), observations="Pneu crevé")
+        self.etape("arrivee", heure(21, 12), transport=str(camions[0].pk))  # deuxième envoi : rien ne change
+        camions[0].refresh_from_db()
+        self.assertEqual((services.lisible(camions[0].date_arrivee), camions[0].observations),
+                         ("21/12/2026 11:00", "Pluie / Pneu crevé"))
         self.tournee.refresh_from_db()
-        self.assertEqual(self.tournee.heure_fin, datetime.time(8, 15))
+        self.assertIsNone(self.tournee.heure_fin)  # l'autre camion est encore en route
+        ancien = Tournee.objects.create(date_tournee=datetime.date(2026, 12, 19)).transports.create(nom_chauffeur="Vieux")
+        self.assertEqual(self.etape("arrivee", transport=str(ancien.pk)).status_code, 400)
+
+    def test_formulaire_incomplet(self):
+        """Rien n'est créé, pas même une tournée vide."""
+        self.tournee.delete()
+        for etape, champs, attendu in [
+            ("", {}, "Que faites-vous ?"), ("pause", {}, "Que faites-vous ?"), ("evacuation", {"nom": " "}, "Votre nom"),
+            ("evacuation", {"service_zone": ""}, "Quel service ?"), ("evacuation", {"nb_sacs": ""}, "Combien de sacs ?"),
+            ("chargement", {"nb_bacs": ""}, "Combien de bacs ?"), ("transport", {"jeton": "x"}, "invalides"),
+        ]:
+            with self.subTest(etape=etape, champs=champs):
+                rep = self.etape(etape, **champs)
+                self.assertEqual(rep.status_code, 400)
+                self.assertIn(attendu, rep.json()["message"])
+        self.assertEqual(Tournee.objects.count(), 0)
+
+    def test_formulaire_envoye_deux_fois(self):
+        """Wi-Fi coupé : le nouvel essai garde la première heure et les dernières réponses."""
+        jeton = str(uuid.uuid4())
+        self.etape("chargement", heure(21, 9), jeton=jeton)
+        Tournee.objects.update(heure_fin="09:01")
+        self.assertEqual(self.etape("chargement", heure(21, 9, 5), jeton=jeton, nb_bacs="4").status_code, 200)
+        ligne = Chargement.objects.get()
+        self.assertEqual((ligne.nb_bacs, services.lisible(ligne.date_heure)), ("4", "21/12/2026 09:00"))
+        self.assertEqual(Tournee.objects.count(), 1)
+
+    def test_correction_par_un_agent(self):
+        """Il revoit les mêmes questions ; ce que le bureau a ajouté n'est pas effacé."""
+        ligne = self.envoyer(moyen_deplacement="Brouette").json()["id"]
+        page = self.client.get(reverse("fiche", args=["evacuation", ligne]))
+        self.assertContains(page, "Combien de sacs ?")
+        self.assertNotContains(page, "moyen_deplacement")
+        self.client.post(reverse("enregistrer"), json.dumps({"type": "evacuation", "id": str(ligne), "nb_sacs": "5"}),
+                         content_type="application/json")
+        ligne = Evacuation.objects.get()
+        self.assertEqual((ligne.nb_sacs, ligne.moyen_deplacement, ligne.signature_agent), ("5", "Brouette", "Awa"))
 
     def test_tournee_de_la_nuit(self):
-        with mock.patch("registre.services.aujourdhui", return_value=JOUR + datetime.timedelta(days=1)):
-            self.assertEqual(services.tournee_ouverte(), self.tournee)
+        demain = JOUR + datetime.timedelta(days=1)
+        Tournee.objects.update(created_at=heure(21, 23))
+        with mock.patch("registre.services.aujourdhui", return_value=demain):
+            with mock.patch("django.utils.timezone.now", return_value=heure(22, 1)):
+                self.assertEqual(services.tournee_ouverte(), self.tournee)
+            with mock.patch("django.utils.timezone.now", return_value=heure(22, 7)):  # oubliée la veille
+                self.assertIsNone(services.tournee_ouverte())
         with mock.patch("registre.services.aujourdhui", return_value=JOUR + datetime.timedelta(days=2)):
             self.assertIsNone(services.tournee_ouverte())
 
@@ -121,9 +199,8 @@ class RegistreTests(TestCase):
         self.envoyer("chargement")
         transport = self.envoyer("transport").json()["id"]
         self.assertEqual(Evacuation.objects.get().verif_epi, "Masque | Gants")
-        self.assertContains(self.client.get(reverse("saisie")), "En route depuis 10:00")
+        self.assertEqual(services.bilan([self.tournee])["en_route"], 1)
         self.envoyer("transport", id=transport, date_arrivee="2026-12-21T10:45")
-        self.assertContains(self.client.get(reverse("saisie")), "Arrivé à 10:45")
         self.assertEqual(Transport.objects.count(), 1)
         self.assertEqual(services.bilan([self.tournee]),
                          {"tournees": 1, "en_cours": 1, "sacs": 3, "bacs": 2, "transports": 1, "en_route": 0})
@@ -136,9 +213,11 @@ class RegistreTests(TestCase):
 
     def test_modification(self):
         ligne = self.envoyer(verif_epi=["Masque", "Lunettes"], moyen_deplacement="Brouette").json()["id"]
+        self.client.force_login(self.admin)
         page = self.client.get(reverse("fiche", args=["evacuation", ligne]))
-        self.assertContains(page, 'value="Lunettes" data-liste checked')
-        self.assertContains(page, 'data-valeur="Brouette"')
+        self.assertContains(page, 'value="Lunettes" checked data-liste')
+        self.assertContains(page, 'value="Brouette"')
+        self.assertContains(page, "Moyen de déplacement")
         self.envoyer(id=ligne, signature_agent="Hodan", tournee="999")
         ligne = Evacuation.objects.get()
         self.assertEqual((ligne.signature_agent, ligne.tournee), ("Hodan", self.tournee))
@@ -148,9 +227,6 @@ class RegistreTests(TestCase):
         ligne = ancienne.evacuations.create(service_zone="Laboratoire")
         sans_date = Tournee.objects.create()
         for t in (ancienne, sans_date):
-            self.assertEqual(self.client.get(reverse("saisie_tournee", args=[t.pk])).status_code, 403)
-            self.assertEqual(self.client.get(reverse("nouvelle_fiche", args=[t.pk, "transport"])).status_code, 403)
-            self.assertEqual(self.client.post(reverse("terminer", args=[t.pk])).status_code, 403)
             self.assertEqual(self.envoyer(tournee=t.pk).status_code, 403)
         self.assertEqual(self.client.get(reverse("fiche", args=["evacuation", ligne.pk])).status_code, 403)
         self.assertEqual(self.envoyer(id=ligne.pk).status_code, 403)
@@ -184,13 +260,19 @@ class RegistreTests(TestCase):
             self.assertContains(page, "&lt;script&gt;")
             self.assertNotContains(page, "<script>alert(1)")
 
-    def test_tous_les_services_s_ouvrent(self):
+    def test_tous_les_services_sont_dans_la_liste(self):
         page = self.client.get(reverse("saisie"))
         for services_ in parametres.SERVICES.values():
             for service in services_:
-                self.assertContains(page, service)
-                url = reverse("nouvelle_fiche", args=[self.tournee.pk, "evacuation"])
-                self.assertContains(self.client.get(url, {"service": service}), f"<h1>{service}</h1>")
+                self.assertContains(page, f"<option>{service}</option>")
+
+    def test_ajout_par_le_bureau(self):
+        self.client.force_login(self.admin)
+        for fiche in FICHES.values():
+            page = self.client.get(reverse("nouvelle_fiche", args=[self.tournee.pk, fiche.code]))
+            for champ in fiche.champs:
+                self.assertContains(page, f'name="{champ.nom}"')
+        self.assertEqual(self.envoyer("transport").json()["retour"], reverse("tournee", args=[self.tournee.pk]))
 
     def test_suppression(self):
         ligne = self.envoyer().json()["id"]
@@ -206,7 +288,9 @@ class RegistreTests(TestCase):
         self.envoyer(observations="Sac percé")
         Tournee.objects.create()  # tournée importée sans date
         self.client.force_login(self.admin)
-        self.assertContains(self.client.get(reverse("jour", args=["2026-12-21"])), "Sac percé")
+        page = self.client.get(reverse("jour", args=["2026-12-21"]))
+        self.assertContains(page, "Sac percé")
+        self.assertNotContains(page, "Moyen de déplacement")  # colonne vide : cachée
         self.client.post(reverse("tournee", args=[self.tournee.pk]),
                          {"date_tournee": "2026-12-20", "heure_debut": "08:00", "responsable": "Hodan"})
         self.tournee.refresh_from_db()

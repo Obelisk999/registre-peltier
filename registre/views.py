@@ -2,8 +2,8 @@ import csv
 import datetime
 import json
 import logging
-import os
 import uuid
+from dataclasses import replace
 from functools import wraps
 
 from django.contrib import messages
@@ -19,7 +19,7 @@ from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
 from . import parametres, services
-from .fiches import FICHES
+from .fiches import ARRIVEE, ETAPES, FICHES
 from .models import Tournee
 
 logger = logging.getLogger(__name__)
@@ -61,7 +61,7 @@ def _verifier(user, tournee):
 
 
 def _retour(user, tournee):
-    return reverse("tournee" if user.is_staff else "saisie_tournee", args=[tournee.pk])
+    return reverse("tournee", args=[tournee.pk]) if user.is_staff else reverse("saisie")
 
 
 @login_required
@@ -71,55 +71,25 @@ def accueil(request):
     return saisie(request)
 
 
-# ---------- Tablettes ----------
+# ---------- Le formulaire ----------
 
 @login_required
 def saisie(request):
-    ouverte = services.tournee_ouverte()
-    if ouverte:
-        return _page_tournee(request, ouverte)
-    jour = services.aujourdhui()
-    recentes = Tournee.objects.filter(date_tournee__range=(jour - datetime.timedelta(days=1), jour)).order_by("-pk")
-    return render(request, "registre/depart.html", {"jour": jour, "recentes": recentes})
-
-
-def _page_tournee(request, tournee):
+    """Une seule page : ce que l'agent fait, son nom, une ou deux questions."""
+    camions = list(services.camions_en_route())
+    etapes = [{"code": code, "titre": titre, "note": parametres.NOTES.get(code),
+               "champs": services.champs_a_afficher(FICHES[code], FICHES[code].questions) if code in FICHES
+               else services.champs_a_afficher(FICHES["transport"], [ARRIVEE])}
+              for code, titre in ETAPES.items() if code != "arrivee" or camions]
     return render(request, "registre/saisie.html", {
-        **services.etages(tournee), "tournee": tournee,
-        "chargements": tournee.chargements.all(), "transports": tournee.transports.all()})
+        "jour": services.aujourdhui(), "etapes": etapes, "camions": camions, "noms": services.noms_agents(),
+        "jeton": uuid.uuid4(), "faits": services.deja_fait()})
 
 
-@login_required
-def saisie_tournee(request, id):
-    tournee = get_object_or_404(Tournee, pk=id)
-    _verifier(request.user, tournee)
-    return _page_tournee(request, tournee)
-
-
-@login_required
-@require_POST
-def commencer(request):
-    return redirect("saisie_tournee", id=services.commencer_tournee().pk)
-
-
-@login_required
-@require_POST
-def terminer(request, id):
-    tournee = get_object_or_404(Tournee, pk=id)
-    _verifier(request.user, tournee)
-    services.terminer_tournee(tournee)
-    messages.success(request, f"Tournée n° {tournee.pk} terminée.")
-    return redirect("saisie")
-
-
-@login_required
+@reserve_admin
 def nouvelle_fiche(request, id, type):
-    tournee = get_object_or_404(Tournee, pk=id)
-    _verifier(request.user, tournee)
-    maintenant = timezone.now()
-    initial = {"service_zone": request.GET.get("service", "")[:100],
-               "date_heure": maintenant, "date_depart": maintenant}
-    return _page_fiche(request, type, tournee, initial=initial)
+    """Le bureau ajoute une ligne oubliée dans une tournée."""
+    return _page_fiche(request, type, get_object_or_404(Tournee, pk=id))
 
 
 @login_required
@@ -129,16 +99,20 @@ def fiche(request, type, id):
     return _page_fiche(request, type, ligne.tournee, ligne)
 
 
-def _page_fiche(request, type, tournee, ligne=None, initial=None):
-    champs = services.champs_a_afficher(type, ligne, initial)
-    # Le service choisi sur l'écran précédent sert de titre : inutile de le redemander.
-    service = next((c["valeur"] for c in champs if c["nom"] == "service_zone"), "")
-    if service:
-        champs = [c for c in champs if c["nom"] != "service_zone"]
+def _page_fiche(request, type, tournee, ligne=None):
+    """Tous les champs pour le bureau, les mêmes questions que d'habitude pour les agents."""
+    complet = request.user.is_staff
+    agent = next(c for c in type.champs if c.nom == type.agent)
+    champs = type.champs
+    if not complet:
+        remarque = next(c for c in type.champs if c.nom == "observations")
+        champs = [replace(agent, question="Votre nom"), *type.questions, replace(remarque, question="Un problème ?")]
+        if type.code == "transport" and ligne.date_arrivee:
+            champs.insert(-1, ARRIVEE)
     return render(request, "registre/fiche.html", {
-        "fiche": type, "tournee": tournee, "ligne": ligne, "champs": champs, "service": service,
-        "jeton": uuid.uuid4(), "retour": _retour(request.user, tournee),
-        "note": parametres.NOTE if type.code == "transport" else ""})
+        "fiche": type, "tournee": tournee, "ligne": ligne, "complet": complet,
+        "champs": services.champs_a_afficher(type, champs, ligne, complet=complet),
+        "jeton": uuid.uuid4(), "retour": _retour(request.user, tournee)})
 
 
 @login_required
@@ -146,6 +120,8 @@ def _page_fiche(request, type, tournee, ligne=None, initial=None):
 def enregistrer(request):
     try:
         donnees = json.loads(request.body)
+        if "etape" in donnees:
+            return _reponse(request, lambda: services.enregistrer_etape(donnees), reverse("saisie"))
         type_fiche = FICHES[donnees.get("type")]
         identifiant = int(donnees.get("id") or 0)
         numero = int(donnees.get("tournee") or 0)
@@ -166,16 +142,21 @@ def enregistrer(request):
         _verifier(request.user, tournee)
     except PermissionDenied:
         return _erreur("Cette tournée est trop ancienne. Demandez à la responsable de la corriger.", 403)
+    return _reponse(request, lambda: services.enregistrer_ligne(type_fiche, donnees, tournee, ligne),
+                    _retour(request.user, tournee))
+
+
+def _reponse(request, action, retour):
     try:
-        resultat = services.enregistrer_ligne(type_fiche, donnees, tournee, ligne)
+        resultat = action()
     except ValidationError as erreur:
         return _erreur(" ".join(erreur.messages), 400)
     except Exception:
         # Le détail reste dans les logs du serveur, pas dans le navigateur.
         logger.exception("Échec de l'enregistrement d'une ligne")
         return _erreur("Le serveur n'a pas pu enregistrer. Réessayez.", 500)
-    messages.success(request, f"{getattr(resultat, 'service_zone', '') or type_fiche.titre} : enregistré.")
-    return JsonResponse({"ok": True, "id": resultat.pk, "retour": _retour(request.user, tournee)})
+    messages.success(request, f"Enregistré : {resultat.resume}")
+    return JsonResponse({"ok": True, "id": resultat.pk, "retour": retour})
 
 
 # ---------- Bureau de l'administratrice ----------
@@ -245,14 +226,13 @@ def supprimer_ligne(request, type, id):
 
 
 @reserve_admin
+def reglages(request):
+    return render(request, "registre/reglages.html")
+
+
+@reserve_admin
 def donnees(request):
-    return render(request, "registre/donnees.html", {
-        "stockage": services.stockage(),
-        "fiches": FICHES.values(),
-        "en_ligne": bool(os.environ.get("RENDER")),
-        "depot": os.environ.get("RENDER_GIT_REPO_SLUG", ""),
-        "version": os.environ.get("RENDER_GIT_COMMIT", "")[:7],
-    })
+    return render(request, "registre/donnees.html", {"stockage": services.stockage(), "fiches": FICHES.values()})
 
 
 def _fichier(contenu, type_mime, nom):

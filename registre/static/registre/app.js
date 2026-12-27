@@ -1,51 +1,100 @@
-// Comportements communs. Les pages restent simples : une page = une action.
+// Une page = un formulaire. Ce fichier gère les listes, l'envoi et les confirmations.
 (function () {
   'use strict';
 
-  // --- Fiche d'une ligne (tablette) ---
-  var form = document.getElementById('fiche');
+  // « Autre » dans une liste : on écrit la réponse en dessous.
+  document.querySelectorAll('select[data-autre]').forEach(function (liste) {
+    var texte = document.getElementById(liste.dataset.autre);
+    var maj = function () {
+      texte.hidden = liste.value !== '+';
+      texte.disabled = texte.hidden || liste.disabled;
+    };
+    liste.addEventListener('change', function () { maj(); if (!texte.hidden) { texte.focus(); } });
+    liste.maj = maj;
+    maj();
+  });
+
+  var form = document.getElementById('formulaire');
   if (form) {
     var erreur = document.getElementById('erreur');
+    var bouton = form.querySelector('button[type=submit]');
+    var nouveau = !form.elements.id && !form.dataset.bureau;
+    var nom = form.querySelector('[data-nom]');
     var modifie = false;
+    var ouvert = Date.now();
+    var MINUTE = 60 * 1000;
 
-    var majPuces = function () {
-      erreur.hidden = true; // l'agent corrige : l'ancien message n'a plus lieu d'être
-      form.querySelectorAll('[data-valeur]').forEach(function (b) {
-        b.setAttribute('aria-pressed', b.dataset.valeur === champ(b).value.trim());
+    // Plusieurs saisies à la suite : le nom reste choisi 3 minutes, pas plus (tablette partagée).
+    if (nouveau && nom) {
+      try {
+        var garde = JSON.parse(sessionStorage.getItem('nom') || 'null');
+        if (garde && Date.now() - garde.quand < 3 * MINUTE &&
+            Array.prototype.some.call(nom.options || [], function (o) { return o.value === garde.nom; })) {
+          nom.value = garde.nom;
+        }
+      } catch (e) { /* mémoire du navigateur bloquée : l'agent choisit son nom */ }
+    }
+
+    // Une réponse qui change les questions suivantes (registres des déchets).
+    var majEtapes = function () {
+      var choisie = form.querySelector('[name=etape]:checked');
+      form.querySelectorAll('[data-pour]').forEach(function (bloc) {
+        var visible = !!choisie && bloc.dataset.pour.split(' ').indexOf(choisie.value) !== -1;
+        bloc.hidden = !visible;
+        bloc.querySelectorAll('input, select, textarea').forEach(function (c) { c.disabled = !visible; });
+        bloc.querySelectorAll('select[data-autre]').forEach(function (c) { c.maj(); });
       });
     };
-    var champ = function (bouton) { return bouton.closest('fieldset').querySelector('input'); };
-    majPuces();
-    form.addEventListener('input', function () { modifie = true; majPuces(); });
+    if (form.elements.etape) { majEtapes(); }
 
-    form.addEventListener('click', function (e) {
-      var valeur = e.target.closest('[data-valeur]');
-      var maintenant = e.target.closest('[data-maintenant]');
-      if (valeur) { champ(valeur).value = valeur.dataset.valeur; modifie = true; majPuces(); }
-      if (maintenant) {
-        var m = new Date();
-        var heure = deux(m.getHours()) + ':' + deux(m.getMinutes());
-        var jour = m.getFullYear() + '-' + deux(m.getMonth() + 1) + '-' + deux(m.getDate());
-        var cible = champ(maintenant);
-        cible.value = cible.type === 'time' ? heure : jour + 'T' + heure;
-        modifie = true;
-      }
+    // « Enregistré » parle de la saisie d'avant : il disparaît dès que la suivante commence.
+    var suivante = function () {
+      modifie = true;
+      erreur.hidden = true;
+      var fini = document.querySelector('.message.success');
+      if (fini) { fini.style.visibility = 'hidden'; }  // garde sa place : la page ne saute pas sous le doigt
+    };
+    form.addEventListener('input', suivante);
+    form.addEventListener('change', function (e) {
+      modifie = true;
+      if (e.target.name === 'etape') { majEtapes(); }
     });
 
-    var montrer = function (texte) {
+    var montrer = function (texte, question) {
       erreur.textContent = texte;
       erreur.hidden = false;
+      (question || bouton.parentNode).insertBefore(erreur, question ? null : bouton);
+      erreur.scrollIntoView({ block: 'center' });
+    };
+
+    // La première question obligatoire sans réponse. Un champ « sauf » rempli en dispense.
+    var manquante = function () {
+      var sansReponse = function (q) {
+        var sauf = q.dataset.sauf && document.getElementById(q.dataset.sauf);
+        if (q.closest('[hidden]') || (sauf && sauf.value.trim())) { return false; }
+        return !Array.prototype.some.call(q.querySelectorAll('input, select, textarea'), function (c) {
+          if (c.disabled) { return false; }
+          return c.type === 'checkbox' || c.type === 'radio' ? c.checked : c.value.trim() && c.value !== '+';
+        });
+      };
+      return Array.prototype.filter.call(form.querySelectorAll('[data-requis]'), sansReponse)[0];
     };
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
+      suivante();
+      var question = manquante();
+      if (question) { montrer('Répondez à cette question.', question); return; }
       var champs = new FormData(form);
       var donnees = Object.fromEntries(champs);
-      form.querySelectorAll('[data-liste]').forEach(function (c) { donnees[c.name] = champs.getAll(c.name); });
+      form.querySelectorAll('[data-liste]:not(:disabled)').forEach(function (c) { donnees[c.name] = champs.getAll(c.name); });
       delete donnees.csrfmiddlewaretoken;
-      var bouton = form.querySelector('button[type=submit]');
+      if (nouveau && nom && !nom.disabled) {
+        try { sessionStorage.setItem('nom', JSON.stringify({ nom: donnees[nom.name], quand: Date.now() })); } catch (e2) { /* sans gravité */ }
+      }
+      var texte = bouton.textContent;
       bouton.disabled = true;
-      bouton.textContent = 'Enregistrement…';
+      bouton.textContent = 'Un instant…';
       erreur.hidden = true;
 
       fetch(form.dataset.url, {
@@ -59,61 +108,36 @@
       }).then(function (rep) {
         if (!rep.ok) { throw new Error('message:' + rep.message); }
         modifie = false;
-        window.location.href = rep.retour;
+        window.location.replace(rep.retour);
       }).catch(function (err) {
         bouton.disabled = false;
-        bouton.textContent = 'Enregistrer';
+        bouton.textContent = texte;
         if (err.message.indexOf('message:') === 0) {
           montrer(err.message.slice(8));
         } else if (err.message === 'session') {
-          montrer('Pas enregistré : cet appareil n’est plus connecté. Notez votre saisie, puis prévenez la responsable.');
+          montrer('Pas enregistré. Appelez la responsable.');
         } else {
-          montrer('Pas enregistré : vérifiez le Wi-Fi, puis touchez à nouveau « Enregistrer ». Votre saisie est toujours là.');
+          montrer('Pas enregistré. Vérifiez le Wi-Fi, puis appuyez encore sur « Enregistrer ».');
         }
       });
     });
 
-    // Tablette partagée : une fiche ouverte puis abandonnée sans saisie revient à la liste.
-    if (form.elements.id.value === '0') {
-      setTimeout(function () {
-        if (!modifie) { window.location.href = form.querySelector('.retour').href; }
-      }, 3 * 60 * 1000);
+    // Tablette partagée : un formulaire neuf et vide se remet à jour au réveil de l'écran.
+    // Pas de rechargement régulier : il empêcherait la base gratuite de se mettre en veille.
+    if (nouveau) {
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden && !modifie && Date.now() - ouvert > 5 * MINUTE) { window.location.reload(); }
+      });
+      window.addEventListener('pageshow', function (e) { if (e.persisted) { window.location.reload(); } });
     }
   }
 
-  function deux(n) { return (n < 10 ? '0' : '') + n; }
-
-  // --- Confirmation avant suppression ---
-  var dialogue = document.getElementById('confirmation');
+  // Une question avant de supprimer.
+  document.addEventListener('submit', function (e) {
+    var question = e.target.dataset.question;
+    if (question && !window.confirm(question)) { e.preventDefault(); }
+  });
   document.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-supprimer]');
-    if (b && dialogue) {
-      dialogue.querySelector('form').action = b.dataset.supprimer;
-      document.getElementById('question').textContent = b.dataset.question;
-      var valider = dialogue.querySelector('[type=submit]');
-      valider.textContent = b.dataset.action || 'Supprimer';
-      valider.className = b.dataset.action ? '' : 'danger';
-      dialogue.showModal();
-    }
-    if (e.target.closest('[data-fermer]')) { dialogue.close(); }
     if (e.target.closest('[data-imprimer]')) { window.print(); }
   });
-
-  // --- Mise à jour des écrans de suivi ---
-  // Volontairement PAS de rechargement régulier : des tablettes allumées jour et nuit
-  // empêcheraient la base Neon de se mettre en veille et épuiseraient l'offre gratuite.
-  // On recharge au réveil de l'écran, et au premier geste après 5 minutes sans activité.
-  if (document.querySelector('[data-actualiser]')) {
-    var charge = Date.now();
-    var perime = function () { return Date.now() - charge > 5 * 60 * 1000; };
-    document.addEventListener('visibilitychange', function () {
-      if (!document.hidden && perime()) { window.location.reload(); }
-    });
-    document.addEventListener('click', function (e) {
-      if (perime() && !e.target.closest('a, button, input')) { window.location.reload(); }
-    });
-    window.addEventListener('pageshow', function (e) {
-      if (e.persisted) { window.location.reload(); }
-    });
-  }
 })();

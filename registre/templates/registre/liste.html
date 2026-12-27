@@ -1,56 +1,44 @@
 {% extends "registre/base.html" %}
-{% block titre %}Tournées enregistrées{% endblock %}
+{% block titre %}Anciens jours{% endblock %}
 {% block classe %}bureau{% endblock %}
 {% block contenu %}
-<div class="tete-jour">
-  <h1>Tournées enregistrées</h1>
-  <form class="outils recherche" role="search">
-    <input type="search" name="q" aria-label="Rechercher" placeholder="Agent, service, chauffeur, observation" value="{{ recherche }}">
-    <button type="submit">Rechercher</button>
-{% if recherche %}    <a class="btn secondaire" href="{% url 'liste' %}">Tout afficher</a>{% endif %}
-  </form>
-</div>
-{% if recherche %}
+<h1>Anciens jours</h1>
+<form class="ligne" role="search">
+  <input type="search" name="q" aria-label="Chercher" placeholder="Nom, service, chauffeur" value="{{ recherche }}">
+  <button type="submit">Chercher</button>
+{% if recherche %}  <a href="{% url 'liste' %}">Tout afficher</a>{% endif %}
+</form>
 <div class="defile">
-  <table class="lignes">
-    <thead><tr><th>Date</th><th>Tableau</th><th>Contenu</th></tr></thead>
-    <tbody>
+{% if recherche %}
+<table>
+  <thead><tr><th scope="col">Date</th><th scope="col">Quoi</th><th scope="col">Détail</th></tr></thead>
+  <tbody>
 {% for r in resultats %}
-      <tr><td><a href="{% url 'fiche' r.fiche.code r.id %}">{{ r.tournee.date_tournee|date:"d/m/Y"|default:"Sans date" }}</a></td><td>{{ r.fiche.titre }}</td><td>{{ r.resume }}</td></tr>
+    <tr><td class="court"><a href="{% url 'fiche' r.fiche.code r.id %}">{{ r.tournee.date_tournee|date:"d/m/Y"|default:"Sans date" }}</a></td><td>{{ r.fiche.titre }}</td><td>{{ r.resume }}</td></tr>
 {% empty %}
-      <tr><td colspan="3" class="vide">Aucun résultat pour « {{ recherche }} ».</td></tr>
+    <tr><td colspan="3">Aucun résultat pour « {{ recherche }} ».</td></tr>
 {% endfor %}
-    </tbody>
-  </table>
-</div>
+  </tbody>
+</table>
 {% if resultats|length == 100 %}<p>Seuls les 100 résultats les plus récents sont affichés.</p>{% endif %}
 {% else %}
-<div class="defile">
-  <table class="lignes large">
-    <thead><tr><th>Date</th><th>N°</th><th>Horaires</th><th>Évacuations</th><th>Chargements</th><th>Transports</th><th>Responsable</th><th><span class="cache">Actions</span></th></tr></thead>
-    <tbody>
+<table>
+  <thead><tr><th scope="col">Tournée</th><th scope="col">Heures</th><th scope="col">Ramassages</th><th scope="col">Chargements</th><th scope="col">Départs</th></tr></thead>
+  <tbody>
 {% for t in page %}
-      <tr>
-        <td><a href="{% url 'tournee' t.pk %}">{{ t.date_tournee|date:"l j F Y"|capfirst|default:"Sans date" }}</a></td>
-        <td>{{ t.pk }}</td>
-        <td>{{ t.heure_debut|time:"H:i" }} – {{ t.heure_fin|time:"H:i" }}</td>
-        <td>{{ t.nb_evacuations }}</td><td>{{ t.nb_chargements }}</td><td>{{ t.nb_transports }}</td>
-        <td>{{ t.responsable }}</td>
-        <td><button type="button" class="danger petit" data-supprimer="{% url 'supprimer' t.pk %}" data-question="Supprimer définitivement la tournée n° {{ t.pk }} et toutes ses lignes ?">Supprimer</button></td>
-      </tr>
+    <tr>
+      <td><a href="{% url 'tournee' t.pk %}">{{ t.date_tournee|date:"l j F Y"|capfirst|default:"Sans date" }}</a></td>
+      <td class="court">{{ t.heure_debut|time:"H:i" }} – {{ t.heure_fin|time:"H:i" }}</td>
+      <td>{{ t.nb_evacuations }}</td><td>{{ t.nb_chargements }}</td><td>{{ t.nb_transports }}</td>
+    </tr>
 {% empty %}
-      <tr><td colspan="8" class="vide">Aucune tournée pour le moment. Elles se créent depuis une tablette, avec « Commencer une tournée ».{% if user.is_superuser %}<br><a href="{% url 'importer' %}">Importer l’ancien registre</a>{% endif %}</td></tr>
+    <tr><td colspan="5">Rien pour le moment.</td></tr>
 {% endfor %}
-    </tbody>
-  </table>
-</div>
+  </tbody>
+</table>
 {% if page.paginator.num_pages > 1 %}
-<nav class="outils" aria-label="Pages">
-{% if page.has_previous %}  <a class="btn secondaire" href="?page={{ page.previous_page_number }}">← Plus récentes</a>{% endif %}
-  <span>Page {{ page.number }} sur {{ page.paginator.num_pages }}</span>
-{% if page.has_next %}  <a class="btn secondaire" href="?page={{ page.next_page_number }}">Plus anciennes →</a>{% endif %}
-</nav>
+<p class="ligne">{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">← Plus récents</a>{% endif %} <span>Page {{ page.number }} sur {{ page.paginator.num_pages }}</span> {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Plus anciens →</a>{% endif %}</p>
 {% endif %}
 {% endif %}
-{% include "registre/confirmation.html" %}
+</div>
 {% endblock %}

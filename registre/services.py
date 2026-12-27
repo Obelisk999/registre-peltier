@@ -10,10 +10,11 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime, parse_time
 
 from . import parametres
-from .fiches import ANCIENS_NOMS, FICHES
-from .models import Tournee
+from .fiches import ANCIENS_NOMS, ARRIVEE, FICHES
+from .models import Tournee, Transport
 
 SEPARATEUR = " | "
+PAUSE_MAX = datetime.timedelta(hours=6)
 CHAMPS_TOURNEE = {
     "hopital": None, "date_tournee": parse_date, "heure_debut": parse_time, "heure_fin": parse_time,
     "agent1": None, "agent2": None, "responsable": None, "signature_resp": None, "date_resp": parse_date,
@@ -68,10 +69,17 @@ def aujourdhui():
 
 
 def tournee_ouverte():
-    """La tournée en cours. Une tournée commencée hier soir et pas terminée en fait partie."""
+    """La tournée en cours : celle d'aujourd'hui, ou celle d'hier soir si elle continue après minuit."""
     jour = aujourdhui()
-    return Tournee.objects.filter(
-        heure_fin=None, date_tournee__range=(jour - datetime.timedelta(days=1), jour)).order_by("-pk").first()
+    hier = jour - datetime.timedelta(days=1)
+    ouverte = Tournee.objects.filter(heure_fin=None, date_tournee__range=(hier, jour)).order_by("-pk").first()
+    if ouverte and ouverte.date_tournee == hier:
+        # Une tournée oubliée hier ne reçoit pas les sacs d'aujourd'hui.
+        activites = [ouverte.created_at, *(ligne.created_at for fiche in FICHES.values()
+                                           for ligne in getattr(ouverte, f"{fiche.code}s").all() if ligne.created_at)]
+        if timezone.now() - max(activites) > PAUSE_MAX:
+            return None
+    return ouverte
 
 
 @transaction.atomic
@@ -110,9 +118,14 @@ def modifier_tournee(tournee, donnees):
 
 @transaction.atomic
 def enregistrer_ligne(fiche, donnees, tournee, existante=None):
-    """Ajoute ou modifie UNE ligne, sans toucher à celles des autres tablettes."""
+    """Ajoute ou modifie UNE ligne, sans toucher à celles des autres tablettes.
+
+    Le formulaire des agents ne pose pas toutes les questions : ce qui manque garde sa valeur, ou reste vide.
+    """
     valeurs = {}
     for champ in fiche.champs:
+        if existante and champ.nom not in donnees:
+            continue
         brut = donnees.get(champ.nom)
         avant = getattr(existante, champ.nom) if existante else ""
         if champ.type == "cases":
@@ -126,7 +139,7 @@ def enregistrer_ligne(fiche, donnees, tournee, existante=None):
         if champ.type == "choix" and valeur and valeur not in champ.options and valeur != avant:
             raise ValidationError(f"{fiche.libelle(champ)} : choix invalide.")
         if champ.requis and valeur in ("", None):
-            raise ValidationError(f"À remplir : {fiche.libelle(champ).lower()}.")
+            raise ValidationError(f"Il manque : {champ.question or fiche.libelle(champ)}")
         valeurs[champ.nom] = valeur
 
     if existante:
@@ -147,25 +160,109 @@ def enregistrer_ligne(fiche, donnees, tournee, existante=None):
     return ligne
 
 
-def suggestions(fiche, champ, limite=8):
-    """Valeurs proposées en un seul appui : les options prévues puis les dernières saisies."""
+# ---------- Formulaire des agents ----------
+
+def camions_en_route():
+    """Les départs d'aujourd'hui et d'hier dont l'arrivée n'est pas encore enregistrée."""
+    jour = aujourdhui()
+    return Transport.objects.filter(
+        date_arrivee=None, tournee__date_tournee__range=(jour - datetime.timedelta(days=1), jour)).order_by("-pk")
+
+
+@transaction.atomic
+def enregistrer_etape(donnees):
+    """Une réponse du formulaire : la date, l'heure et la tournée sont ajoutées ici, l'agent n'y pense pas."""
+    etape = texte(donnees.get("etape"))
+    if etape == "arrivee":
+        return _enregistrer_arrivee(donnees)
+    fiche = FICHES.get(etape)
+    if fiche is None:
+        raise ValidationError("Il manque : Que faites-vous ?")
+    if not texte(donnees.get("nom")):
+        raise ValidationError("Il manque : Votre nom")
+    valeurs = {champ.nom: donnees[champ.nom] for champ in fiche.questions if champ.nom in donnees}
+    valeurs |= {fiche.agent: donnees["nom"], "observations": donnees.get("observations"), "jeton": donnees.get("jeton")}
+    if fiche.date:
+        valeurs[fiche.date] = timezone.localtime().replace(second=0, microsecond=0).isoformat()
+    try:
+        deja = fiche.modele.objects.filter(jeton=uuid.UUID(texte(donnees.get("jeton")))).first()
+    except ValueError:
+        deja = None
+    if deja:  # renvoyé après une coupure : on garde la première heure, avec les dernières réponses
+        valeurs.pop(fiche.date, None)
+        return enregistrer_ligne(fiche, valeurs, deja.tournee, deja)
+    return enregistrer_ligne(fiche, valeurs, commencer_tournee())
+
+
+def _enregistrer_arrivee(donnees):
+    """Complète le départ déjà enregistré, puis ferme la tournée quand plus aucun camion n'est en route."""
+    numero = texte(donnees.get("transport"))
+    transport = Transport.objects.select_related("tournee").filter(pk=numero if numero.isdecimal() else 0).first()
+    if transport is None:
+        raise ValidationError("Il manque : Quel camion ?")
+    if transport.date_arrivee:
+        return transport  # déjà enregistrée : un double envoi ne change rien
+    if not camions_en_route().filter(pk=transport.pk).exists():
+        raise ValidationError("Ce départ est trop ancien. Appelez la responsable.")
+    remarques = [transport.observations, texte(donnees.get("observations"))]
+    reponse = {ARRIVEE.nom: donnees[ARRIVEE.nom]} if donnees.get(ARRIVEE.nom) else {}
+    enregistrer_ligne(FICHES["transport"], reponse | {
+        "date_arrivee": timezone.localtime().replace(second=0, microsecond=0).isoformat(),
+        "observations": " / ".join(filter(None, remarques)),
+    }, transport.tournee, transport)
+    if not transport.tournee.transports.filter(date_arrivee=None).exists():
+        terminer_tournee(transport.tournee)
+    return transport
+
+
+def noms_agents(limite=60):
+    """Derniers noms saisis dans les 3 tableaux, rangés de A à Z pour la liste « Votre nom »."""
+    noms = []
+    for fiche in FICHES.values():
+        noms += fiche.modele.objects.exclude(**{fiche.agent: ""}).order_by("-pk").values_list(fiche.agent, flat=True)[:500]
+    return sorted(list(dict.fromkeys(noms))[:limite], key=str.casefold)
+
+
+def deja_fait(limite=30):
+    """Ce qui a été enregistré aujourd'hui, ou depuis hier soir si la tournée continue."""
+    jours = {aujourdhui()}
+    ouverte = tournee_ouverte()
+    if ouverte:
+        jours.add(ouverte.date_tournee)
+    faits = []
+    for fiche in FICHES.values():
+        for ligne in fiche.modele.objects.filter(tournee__date_tournee__in=jours).order_by("-pk")[:limite]:
+            quand = getattr(ligne, "date_arrivee", None) or (getattr(ligne, fiche.date) if fiche.date else ligne.created_at)
+            ordre = max(filter(None, [ligne.created_at or ligne.tournee.created_at, getattr(ligne, "date_arrivee", None)]))
+            faits.append({"fiche": fiche, "ligne": ligne, "agent": getattr(ligne, fiche.agent), "heure": quand,
+                          "ordre": ordre})
+    faits.sort(key=lambda f: f["ordre"], reverse=True)
+    return faits[:limite]
+
+
+def suggestions(fiche, champ, limite=20):
+    """Valeurs proposées pendant la saisie : les options prévues puis les dernières saisies."""
     recentes = fiche.modele.objects.exclude(**{champ.nom: ""}).order_by("-pk").values_list(champ.nom, flat=True)
     return list(dict.fromkeys([*champ.options, *recentes[:200]]))[:limite]
 
 
-def champs_a_afficher(fiche, ligne=None, initial=None):
-    """Tout ce qu'il faut à la page pour dessiner la fiche."""
+def champs_a_afficher(fiche, champs, ligne=None, initial=None, complet=False):
+    """Tout ce qu'il faut à la page pour dessiner les questions."""
     resultat = []
-    for champ in fiche.champs:
+    for champ in champs:
         valeur = getattr(ligne, champ.nom) if ligne else (initial or {}).get(champ.nom, "")
-        element = {"nom": champ.nom, "type": champ.type, "libelle": fiche.libelle(champ), "requis": champ.requis,
-                   "clavier": champ.clavier, "aide": champ.aide, "valeur": valeur,
-                   "max": fiche.modele._meta.get_field(champ.nom).max_length}
+        element = {"nom": champ.nom, "type": champ.type, "requis": champ.requis, "clavier": champ.clavier,
+                   "libelle": fiche.libelle(champ) if complet else champ.question, "valeur": valeur,
+                   "id": f"{fiche.code}-{champ.nom}", "max": fiche.modele._meta.get_field(champ.nom).max_length}
         if champ.type == "cases":
             cochees = valeur.split(SEPARATEUR) if valeur else []
             element["options"] = [(o, o in cochees) for o in dict.fromkeys([*champ.options, *cochees])]
         elif champ.type == "choix":
             element["options"] = [(o, o == valeur) for o in dict.fromkeys([*champ.options, *filter(None, [valeur])])]
+        elif champ.type == "service":
+            prevus = [s for services in parametres.SERVICES.values() for s in services]
+            element["etages"] = parametres.SERVICES.items()
+            element["autre"] = valeur if valeur not in prevus else ""
         elif champ.type == "suggestions":
             element["options"] = suggestions(fiche, champ)
         resultat.append(element)
@@ -183,32 +280,17 @@ def lisible(valeur):
 
 
 def tableaux(tournee):
-    """Les 3 tableaux d'une tournée, comme sur le registre papier."""
-    return [{
-        "fiche": fiche,
-        "colonnes": [fiche.libelle(c) for c in fiche.champs],
-        "lignes": [{"id": ligne.pk, "cellules": [lisible(getattr(ligne, c.nom)) for c in fiche.champs]}
-                   for ligne in getattr(tournee, f"{fiche.code}s").all()],
-    } for fiche in FICHES.values()]
-
-
-def etages(tournee):
-    """Les services par étage, avec leurs évacuations dans cette tournée."""
-    par_service = {}
-    for ligne in tournee.evacuations.all():
-        par_service.setdefault(ligne.service_zone, []).append(ligne)
-    prevus = [s for services in parametres.SERVICES.values() for s in services]
-    groupes = dict(parametres.SERVICES)
-    autres = [s for s in par_service if s not in prevus]
-    if autres:
-        groupes["Autres services"] = autres
-    return {
-        "etages": [{"nom": nom, "services": [{"nom": s, "lignes": par_service.get(s, [])} for s in services]}
-                   for nom, services in groupes.items()],
-        "faits": sum(s in par_service for s in prevus),
-        "total": len(prevus),
-        "pourcent": round(100 * sum(s in par_service for s in prevus) / len(prevus)) if prevus else 0,
-    }
+    """Les 3 tableaux d'une tournée, sans les colonnes où rien n'est écrit."""
+    resultat = []
+    for fiche in FICHES.values():
+        lignes = list(getattr(tournee, f"{fiche.code}s").all())
+        champs = [c for i, c in enumerate(fiche.champs) if i == 0 or any(getattr(ligne, c.nom) for ligne in lignes)]
+        resultat.append({
+            "fiche": fiche,
+            "colonnes": [fiche.libelle(c) for c in champs],
+            "lignes": [{"id": ligne.pk, "cellules": [lisible(getattr(ligne, c.nom)) for c in champs]}
+                       for ligne in lignes]})
+    return resultat
 
 
 def _nombre(valeur):

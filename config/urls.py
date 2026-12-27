@@ -23,10 +23,7 @@ urlpatterns = [
     path("", views.accueil, name="accueil"),
     # Tablettes
     path("saisie/", views.saisie, name="saisie"),
-    path("saisie/commencer/", views.commencer, name="commencer"),
     path("saisie/enregistrer/", views.enregistrer, name="enregistrer"),
-    path("saisie/tournee/<int:id>/", views.saisie_tournee, name="saisie_tournee"),
-    path("saisie/tournee/<int:id>/terminer/", views.terminer, name="terminer"),
     path("saisie/tournee/<int:id>/<fiche:type>/", views.nouvelle_fiche, name="nouvelle_fiche"),
     path("saisie/<fiche:type>/<int:id>/", views.fiche, name="fiche"),
     # Bureau de l'administratrice
@@ -36,6 +33,7 @@ urlpatterns = [
     path("tournees/<int:id>/", views.tournee, name="tournee"),
     path("tournees/<int:id>/supprimer/", views.supprimer, name="supprimer"),
     path("lignes/<fiche:type>/<int:id>/supprimer/", views.supprimer_ligne, name="supprimer_ligne"),
+    path("reglages/", views.reglages, name="reglages"),
     path("donnees/", views.donnees, name="donnees"),
     path("donnees/sauvegarde.json", views.sauvegarde, name="sauvegarde"),
     path("donnees/<fiche:type>.csv", views.export_excel, name="export_excel"),

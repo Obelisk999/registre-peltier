@@ -1,7 +1,7 @@
 {% extends "registre/base.html" %}
-{% block titre %}Accès réservé{% endblock %}
+{% block titre %}Page réservée{% endblock %}
 {% block contenu %}
-  <h1>Accès réservé</h1>
-  <p>Cette page est réservée à la responsable, ou la tournée demandée est terminée depuis plus d’un jour.</p>
-  <p><a class="btn" href="{% url 'accueil' %}">Revenir à l’accueil</a></p>
+<h1>Page réservée</h1>
+<p>Demandez à la responsable.</p>
+<p><a href="{% url 'accueil' %}">Retour au formulaire</a></p>
 {% endblock %}
